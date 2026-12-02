@@ -25,7 +25,9 @@ void bigotes(int n) {
 
 int main() {
   int n;
+  printf("¿Cuántos gatitos dibujo? Escribe un número del 1 al 6: ");
   if (scanf("%d", &n) != 1 || n < 1) n = 3;
+  printf("\n");
   if (n > 6) n = 6;
   orejas(n);
   caras(n);

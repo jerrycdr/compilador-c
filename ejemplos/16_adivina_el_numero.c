@@ -6,17 +6,18 @@ int main() {
   int secreto = semilla * 37 % 100 + 1;    // un número del 1 al 100
   int intento;
   int intentos = 0;
-  printf("Pensé un número del 1 al 100.\n");
+  printf("Pensé un número del 1 al 100. ¡Adivínalo!\n");
   while (1) {
+    printf("Intento %d, escribe un número del 1 al 100: ", intentos + 1);
     if (scanf("%d", &intento) != 1) {
       printf("Se acabaron los intentos. Era el %d.\n", secreto);
       break;
     }
     intentos++;
-    if (intento < secreto) printf("%d: es mayor\n", intento);
-    else if (intento > secreto) printf("%d: es menor\n", intento);
+    if (intento < secreto) printf("Es mayor que %d.\n", intento);
+    else if (intento > secreto) printf("Es menor que %d.\n", intento);
     else {
-      printf("%d: ¡correcto! en %d intentos\n", intento, intentos);
+      printf("¡Correcto! Era el %d. Lo adivinaste en %d intentos.\n", intento, intentos);
       break;
     }
   }

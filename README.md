@@ -37,7 +37,7 @@ programa.c ─▶ tokens ─▶ árbol ─▶ símbolos ─▶ código intermedi
 `sudo apt install python3-tk`).
 
 ```bash
-# Interfaz gráfica: editor, entrada/salida del programa y una pestaña por fase
+# Interfaz gráfica: editor, consola interactiva (como Dev C++) y una pestaña por fase
 python compilador_c.py
 python compilador_c.py ejemplos/01_fibonacci.c
 
@@ -91,10 +91,11 @@ válidos 0 a 9)`.
 
 ## Ejemplos incluidos
 
-En la carpeta `ejemplos/` hay 18 programas, cada uno pensado para mostrar algo
+En la carpeta `ejemplos/` hay 19 programas, cada uno pensado para mostrar algo
 concreto. También aparecen en el menú **Ejemplos** de la interfaz. Los que leen
-datos traen al lado un archivo `.entrada` con datos de muestra, que la interfaz
-carga sola en el cuadro de entrada.
+datos traen al lado un archivo `.entrada` con datos de muestra para el modo
+consola (`--entrada`) y las pruebas; en la interfaz los datos se escriben en la
+consola mientras el programa corre.
 
 | Archivo | Qué hace | Qué demuestra |
 |---|---|---|
@@ -116,6 +117,7 @@ carga sola en el cuadro de entrada.
 | `16_adivina_el_numero.c` | Juego de adivinar un número | `scanf` en un `while (1)`, `else if`, `break` |
 | `17_fuera_de_rango.c` | — | El clásico `<=` en vez de `<`: la máquina virtual detecta el acceso fuera del arreglo |
 | `18_gatitos.c` | Dibuja una fila de gatitos con caracteres | Arreglos de `char` con `%c`, funciones `void`, barras invertidas en cadenas (`"\\"`) |
+| `calcheiran.c` | Calculadora con menú (suma, resta, multiplicación y división con 2 decimales) | Entrada por consola línea por línea, recuperarse de una entrada inválida descartando la línea con `scanf("%c")`, decimales con enteros (centésimas) |
 
 Por ejemplo, `08_piramide.c` produce:
 
@@ -132,25 +134,32 @@ Por ejemplo, `08_piramide.c` produce:
 ## La interfaz gráfica
 
 ```
-┌─ Nuevo · Abrir · Guardar │ Ejemplos ▾ │ ▶ Ejecutar (F5) · Exportar fases ──────── Letra: A− A+ ─┐
-│ Código fuente                      │ ▶ Ejecución │ 1 Tokens │ 2 Árbol │ … │ 7 Binario │ Registro │
-│  1 int main() {                    │  Entrada  (lo que leerá scanf)                              │
-│  2   int x;                        │  ┌───────────────────────────────────────────────────────┐  │
-│  3   scanf("%d", &x);              │  │ 42                                                    │  │
-│  …                                 │  └───────────────────────────────────────────────────────┘  │
-├────────────────────────────────────┤  Salida                                                     │
-│ Problemas                          │  ┌───────────────────────────────────────────────────────┐  │
-│ ✓ Sin errores ni avisos            │  │ el doble es 84                                        │  │
-│                                    │  │ [proceso terminado con código 0]                      │  │
-├────────────────────────────────────┴──┴───────────────────────────────────────────────────────┴──┤
-│ ✓ Compilado y ejecutado en 3 ms                                                  Ln 3, Col 9   │
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Nuevo · Abrir · Guardar │ Ejemplos ▾ │ ▶ Ejecutar (F5) · ■ Detener (Shift+F5) · Exportar · A− A+ ─┐
+│ Código fuente                      │ ▶ Ejecución │ 1 Tokens │ 2 Árbol │ … │ 7 Binario │ Registro    │
+│  1 int main() {                    │  Consola                                                       │
+│  2   int x;                        │  ┌──────────────────────────────────────────────────────────┐  │
+│  3   printf("Un numero: ");        │  │ Un numero: 42          ← lo tecleado, con su Enter       │  │
+│  4   scanf("%d", &x);              │  │ el doble es 84                                           │  │
+│  …                                 │  │                                                          │  │
+├────────────────────────────────────┤  │ [proceso terminado con código 0]                         │  │
+│ Problemas                          │  │                                                          │  │
+│ ✓ Sin errores ni avisos            │  └──────────────────────────────────────────────────────────┘  │
+├────────────────────────────────────┴────────────────────────────────────────────────────────────────┤
+│ ✓ Compilado y ejecutado en 3 ms                                                     Ln 3, Col 9   │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Se recompila sola** un momento después de dejar de escribir (o con **F5**),
-  también al cambiar la entrada.
-- **Ejecución:** arriba se escriben los datos que leerá `scanf` y abajo aparece
-  lo que imprime el programa, como en una terminal.
+- **Compila sola, ejecuta con F5:** un momento después de dejar de escribir se
+  recompila y se marcan los errores, pero el programa solo corre al pulsar
+  **▶ Ejecutar** o **F5**, como en Dev C++. Abrir un archivo o un ejemplo
+  tampoco lo ejecuta.
+- **Consola interactiva, como Dev C++:** el programa corre en la pestaña
+  **▶ Ejecución**. Cuando `scanf` necesita datos, el programa se detiene a
+  esperar (la barra dice *Esperando datos*); lo que escribes aparece en la
+  consola, en rosa, y **Enter** lo envía. Lo ya impreso no se puede borrar.
+  **Ctrl+Z** marca el fin de la entrada (`scanf` devuelve `-1`), igual que en
+  una consola de Windows; lo usan, por ejemplo, los programas que leen números
+  hasta que se acaba la entrada.
 - **Una pestaña por fase**, cada una con una frase que explica qué se está
   viendo: tokens, árbol, símbolos, código intermedio, optimizado, ensamblador y
   binario.
@@ -159,8 +168,12 @@ Por ejemplo, `08_piramide.c` produce:
   barra de abajo muestra el mensaje.
 - **Nunca se congela:** el programa se ejecuta por tandas de unas 40 000
   instrucciones y entre tanda y tanda la ventana atiende al usuario. Un bucle
-  infinito no bloquea nada, y al editar el código la ejecución anterior se
-  abandona sola.
+  infinito no bloquea nada. Mientras espera datos no gasta procesador.
+- **Encender y apagar:** **▶ Ejecutar** y **■ Detener** están siempre en la
+  barra. Detener se ve gris cuando no corre nada y se enciende en coral mientras
+  el programa corre o espera datos (también **Shift+F5**). Al detenerlo queda lo
+  que alcanzó a imprimir y `[ejecución detenida por el usuario]`. **F5** vuelve a
+  empezar desde el principio, aunque haya un programa corriendo.
 - **Exportar fases:** pide una carpeta y guarda ahí un archivo por cada fase de
   la última compilación: `tokens.lex`, `ast.json`, `simbolos.sym`,
   `programa.tac`, `programa.opt.tac`, `programa.asm`, `programa.bin`,
@@ -175,7 +188,7 @@ Por ejemplo, `08_piramide.c` produce:
   después de `{`), la `}` se acomoda sola, se resalta la línea actual y se avisa
   antes de cerrar o abrir otro archivo si hay cambios sin guardar.
 
-Atajos: **F5** ejecutar · **Ctrl+N** nuevo · **Ctrl+O** abrir · **Ctrl+S** guardar.
+Atajos: **F5** ejecutar · **Shift+F5** detener · **Ctrl+Z** (en la consola) fin de la entrada · **Alt+Enter** detalle del error · **Ctrl+N** nuevo · **Ctrl+O** abrir · **Ctrl+S** guardar.
 
 ### Gatitos
 
@@ -190,8 +203,8 @@ externa, en `compilador/gatitos.py`:
   desactiva.
 - **La mascota de la barra de estado** reacciona a lo que pasa: está **feliz**
   si el programa compila y se ejecuta bien, **triste** si hay errores,
-  **sorprendida** si el programa falla al ejecutarse y **pensativa** mientras
-  corre algo largo. Parpadea de vez en cuando y, si le haces clic, te da un
+  **sorprendida** si el programa falla al ejecutarse, **pensativa** mientras
+  corre algo largo y **se duerme** cuando detienes el programa. Parpadea de vez en cuando y, si le haces clic, te da un
   consejo de uso.
 - **El ícono de la ventana** es una carita de gato pintada píxel a píxel.
 - Cuando el programa no se puede ejecutar, en la consola aparece un gatito
@@ -603,11 +616,15 @@ lee sus operandos y la ejecuta.
   luego sus elementos. Guardar el tamaño junto al arreglo es lo que permite
   comprobar cada índice. Los arreglos locales de una función se liberan al
   volver de ella (`RET`), igual que en la pila de un programa en C.
-- **Entrada:** `scanf` lee del texto de entrada que se le da al programa (el
-  cuadro **Entrada** de la interfaz o `--entrada` en la consola), con las mismas
-  reglas que en C: `%d` se salta los espacios y `%c` lee cualquier carácter.
-  `scanf` devuelve cuántos valores leyó, o `-1` (EOF) si la entrada se acabó
-  antes de leer el primero.
+- **Entrada:** `scanf` sigue las mismas reglas que en C: `%d` se salta los
+  espacios y los saltos de línea, `%c` lee cualquier carácter (incluido el
+  Enter), y devuelve cuántos valores leyó, o `-1` (EOF) si la entrada se acabó
+  antes de leer el primero. La entrada puede venir completa de antemano
+  (`--entrada` en el modo consola) o estar **abierta**, como el teclado de la
+  consola de la interfaz. Si está abierta y a `scanf` le faltan datos, no consume
+  nada: la máquina retrocede a la instrucción `SCANF`, se pausa
+  (`esperando_entrada`) y la repite cuando llega otra línea. Lo tecleado también
+  se agrega a la salida (el eco), así `salida.txt` se lee igual que la consola.
 - **Protección:** si el programa ejecuta más de 10 millones de instrucciones, la
   VM lo detiene (probablemente es un bucle infinito). Una división entre cero o
   un índice fuera del arreglo también detienen el programa con un error de
@@ -637,6 +654,20 @@ en español:
 Los ejemplos `02`, `03`, `11` y `12` tienen errores y avisos a propósito para
 verlo en acción.
 
+En la interfaz gráfica los problemas se muestran en el mismo editor, como en
+NetBeans o Visual Studio:
+
+- junto al número de línea aparece una **insignia con forma de carita de gato**:
+  roja con una ✕ si es un error, ámbar con un ! si es un aviso;
+- el trozo de código culpable queda **subrayado**, y al pasar el ratón por
+  encima (o por la insignia) aparece un globo con el mensaje;
+- al final de la línea se ve el **mensaje resumido** con un enlace **«ver más»**;
+- «ver más», un clic en la insignia, doble clic en el panel de Problemas o
+  **Alt+Enter** sobre la línea abren el **detalle completo**: el código con la
+  marca `^~~~` debajo de la columna (como gcc), cómo arreglarlo y qué revisa la
+  fase que lo encontró, acompañado de un gatito triste (o sorprendido, si es
+  solo un aviso). El botón «Copiar» lleva todo el texto al portapapeles.
+
 ---
 
 ## Cómo está organizado el código
@@ -655,6 +686,8 @@ compilador-c/
 │   ├── comun.py             tokens, diagnósticos y aritmética de C
 │   ├── pipeline.py          compilar(): encadena todas las fases
 │   ├── gui.py               interfaz gráfica (tkinter)
+│   ├── anotaciones.py       los errores dentro del editor: insignias, «ver más» y ventana de detalle
+│   ├── detalle.py           el texto del detalle de un error (marca ^~~~, pistas, explicación)
 │   ├── gatitos.py           la mascota: bienvenida, gatito de la barra de estado e ícono
 │   └── cli.py               modo consola
 ├── ejemplos/                programas de ejemplo (también aparecen en la interfaz)
@@ -689,7 +722,7 @@ python -m unittest discover -s tests -v
 
 | Grupo | Qué comprueba |
 |---|---|
-| Ejemplos | La salida exacta y los diagnósticos de los 18 programas de `ejemplos/`, con su entrada |
+| Ejemplos | La salida exacta y los diagnósticos de los 19 programas de `ejemplos/`, con su entrada |
 | Arreglos | Lectura y escritura, inicializadores, paso a funciones, `char`, índices fuera de rango, errores |
 | `scanf` | Lectura hasta el fin de la entrada, varios valores, literales, lecturas fallidas, errores |
 | `break` / `continue` | En `for` y `while`, bucles anidados y su efecto en el análisis de flujo |
@@ -702,7 +735,7 @@ python -m unittest discover -s tests -v
 | Límites | Que un programa que no cabe en el formato dé error en lugar de bytes inválidos |
 | Robustez | 1500 programas aleatorios sin que el compilador falle internamente |
 | Consola | Los códigos de salida del modo consola y la opción `--entrada` |
-| Interfaz | Que arranque, cargue ejemplos con su entrada, muestre errores, que la mascota reaccione y que no se bloquee con un bucle infinito (se salta si no hay pantalla) |
+| Interfaz | Que arranque compilando sin ejecutar, que la consola espere a `scanf` y reciba lo tecleado (con eco y Ctrl+Z), que Detener funcione, que muestre errores, que la mascota reaccione y que no se bloquee con un bucle infinito (se salta si no hay pantalla) |
 | Gatitos | Que todos los pelajes y ánimos se dibujen, el ícono y que la bienvenida avance, termine y se pueda saltar |
 
 ---

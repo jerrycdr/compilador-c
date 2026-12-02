@@ -82,7 +82,7 @@ class Binaria:
 
 @dataclass(eq=False)
 class Asignacion:
-    op: str                  # '=' | '+=' | '-=' | '*=' | '/='
+    op: str                  # '=' | '+=' | '-=' | '*=' | '/=' | '%='
     destino: Union[Variable, Indice]
     valor: 'Expresion'
     pos: Token

@@ -70,7 +70,7 @@ archivo.
 | Arreglos | de una dimensión, de `int` o `char`, locales y globales: `int a[10];`, `int b[] = {1, 2, 3};` |
 | Funciones | parámetros (también arreglos: `int v[]`), valor de retorno, recursión, llamadas a funciones definidas más abajo |
 | Control de flujo | `if` / `else`, `while`, `for`, `return`, `break`, `continue` |
-| Operadores | `+ - * / %`, `< > <= >= == !=`, `&& \|\| !`, `-x`, `= += -= *= /=`, `x++ x--` (también en elementos: `a[i]++`) |
+| Operadores | `+ - * / %`, `< > <= >= == !=`, `&& \|\| !`, `-x`, `= += -= *= /= %=`, `x++ x--` (también en elementos: `a[i]++`) |
 | Literales | decimales (`42`), hexadecimales (`0x2A`), caracteres (`'a'`, `'\n'`) |
 | Entrada y salida | `printf` y `scanf` con `%d`, `%c` y `%%` |
 | Constantes | expresiones constantes en tamaños de arreglos e inicializadores globales (`int a[2 * 8];`) |

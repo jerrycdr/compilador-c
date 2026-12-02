@@ -161,6 +161,14 @@ Por ejemplo, `08_piramide.c` produce:
   instrucciones y entre tanda y tanda la ventana atiende al usuario. Un bucle
   infinito no bloquea nada, y al editar el código la ejecución anterior se
   abandona sola.
+- **Exportar fases:** pide una carpeta y guarda ahí un archivo por cada fase de
+  la última compilación: `tokens.lex`, `ast.json`, `simbolos.sym`,
+  `programa.tac`, `programa.opt.tac`, `programa.asm`, `programa.bin`,
+  `salida.txt` y `errores.log` (todos los errores y avisos). Solo se exportan
+  las fases que llegaron a ejecutarse: si una fase encuentra errores, las
+  siguientes no se generan (aunque `errores.log` siempre está), y `salida.txt`
+  aparece solo cuando el programa ya terminó. Son los mismos archivos que deja
+  el modo consola.
 - **Para exponer:** con **A− / A+**, **Ctrl + rueda del ratón** o **Ctrl + / Ctrl −**
   se cambia el tamaño de la letra (útil con un proyector).
 - **Comodidades del editor:** sangría automática al pulsar Enter (y un nivel más

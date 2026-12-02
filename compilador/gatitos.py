@@ -204,6 +204,9 @@ class Mascota:
 
 
 # ============================================================ pantalla inicial
+FUENTE_BIENVENIDA = 'Georgia'   # serif; si no está instalada, Tk usa otra parecida
+
+
 class PantallaBienvenida:
     """Pantalla de carga con tres gatitos. Se cierra sola o con un clic."""
 
@@ -232,23 +235,23 @@ class PantallaBienvenida:
         x = (top.winfo_screenwidth() - self.ancho) // 2
         y = (top.winfo_screenheight() - self.alto) // 2
         top.geometry(f'{self.ancho}x{self.alto}+{x}+{y}')
-        self.c = c = tk.Canvas(top, width=self.ancho, height=self.alto, background='#fff8ef', highlightthickness=0,
+        self.c = c = tk.Canvas(top, width=self.ancho, height=self.alto, background='#fff5f8', highlightthickness=0,
                                cursor='hand2')
         c.pack()
         self.e = escala
         w, h = self.ancho, self.alto
-        c.create_rectangle(1, 1, w - 2, h - 2, outline='#f0cfa8', width=2)
-        c.create_text(w / 2, 46 * escala, text=NOMBRE_APP, fill='#3b2f2a',
-                      font=('TkDefaultFont', -int(30 * escala), 'bold'))
-        c.create_text(w / 2, 82 * escala, text='De tu código a bytes en 8 fases… con gatitos', fill='#8a6f5a',
-                      font=('TkDefaultFont', -int(15 * escala)))
+        c.create_rectangle(1, 1, w - 2, h - 2, outline='#ec9ab5', width=2)
+        c.create_text(w / 2, 46 * escala, text=NOMBRE_APP, fill='#5a2a3c',
+                      font=(FUENTE_BIENVENIDA, -int(30 * escala), 'bold'))
+        c.create_text(w / 2, 82 * escala, text='De tu código a bytes en 8 fases… con gatitos', fill='#a0647a',
+                      font=(FUENTE_BIENVENIDA, -int(15 * escala), 'italic'))
         self.piso = 292 * escala
-        c.create_line(w * 0.14, self.piso + 2 * escala, w * 0.86, self.piso + 2 * escala, fill='#ecd3b8',
+        c.create_line(w * 0.14, self.piso + 2 * escala, w * 0.86, self.piso + 2 * escala, fill='#f3c1d2',
                       width=3 * escala, capstyle='round')
-        self.texto = c.create_text(w / 2, 328 * escala, text='', fill='#6b5a4e',
-                                   font=('TkDefaultFont', -int(15 * escala)))
-        c.create_text(w - 12 * escala, h - 12 * escala, text='clic para continuar', anchor='se', fill='#c4ab95',
-                      font=('TkDefaultFont', -int(11 * escala)))
+        self.texto = c.create_text(w / 2, 328 * escala, text='', fill='#6e3a4f',
+                                   font=(FUENTE_BIENVENIDA, -int(15 * escala)))
+        c.create_text(w - 12 * escala, h - 12 * escala, text='clic para continuar', anchor='se', fill='#d6a3b5',
+                      font=(FUENTE_BIENVENIDA, -int(11 * escala)))
         c.bind('<Button-1>', lambda e: self.terminar())
         self._dibujar_gatos()
         self._tick()
@@ -272,15 +275,15 @@ class PantallaBienvenida:
             self.c.itemconfigure(self.texto, text=self.MENSAJES[self.paso])
             separacion = 34 * self.e
             x0 = self.ancho / 2 - separacion * (n - 1) / 2
-            dibujar_huella(self.c, x0 + self.paso * separacion, 362 * self.e, 9 * self.e, '#e9a774')
+            dibujar_huella(self.c, x0 + self.paso * separacion, 362 * self.e, 9 * self.e, '#ee8fb0')
             final = self.paso == n - 1
             self._dibujar_gatos(parpadea=random.choice((None, 0, 2)), todos_felices=final)
             if final:
                 cx, cy = self.ancho * 0.5 + 92 * self.e, self.piso - 152 * self.e
                 self.c.create_oval(cx - 34 * self.e, cy - 16 * self.e, cx + 34 * self.e, cy + 16 * self.e,
-                                   fill='#ffffff', outline='#ecd3b8', width=2)
-                self.c.create_text(cx, cy, text='¡miau!', fill='#c9733a',
-                                   font=('TkDefaultFont', -int(15 * self.e), 'bold'))
+                                   fill='#ffffff', outline='#ec9ab5', width=2)
+                self.c.create_text(cx, cy, text='¡miau!', fill='#d0628a',
+                                   font=(FUENTE_BIENVENIDA, -int(15 * self.e), 'bold'))
         self.paso += 1
         if self.paso > n:
             self.terminar()

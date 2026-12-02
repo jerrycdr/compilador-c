@@ -132,14 +132,22 @@ class TestEjemplos(unittest.TestCase):
 
     def test_ejemplos_con_arreglos_y_scanf(self):
         casos = {
-            '13_ordenamiento_burbuja.c': '8 números ordenados: 1 3 7 19 23 42 56 88\n',
-            '14_busqueda_binaria.c': ('23 es el primo número 9\n4 no está en la lista\n'
+            '13_ordenamiento_burbuja.c': ('Escribe numeros separados por espacios (Ctrl+Z para terminar):\n'
+                                          '8 números ordenados: 1 3 7 19 23 42 56 88\n'),
+            '14_busqueda_binaria.c': ('Escribe numeros para buscarlos (Ctrl+Z para terminar):\n'
+                                      '23 es el primo número 9\n4 no está en la lista\n'
                                       '47 es el primo número 15\n91 no está en la lista\n'),
             '15_criba.c': ('2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97 \n'
                            '25 primos entre 2 y 100\n'),
-            '16_adivina_el_numero.c': ('Pensé un número del 1 al 100.\n50: es mayor\n75: es menor\n'
-                                       '62: es menor\n56: es mayor\n59: ¡correcto! en 5 intentos\n'),
-            '18_gatitos.c': (' /\\_/\\   ' * 6 + '\n'
+            '16_adivina_el_numero.c': ('Pensé un número del 1 al 100. ¡Adivínalo!\n'
+                                       'Intento 1, escribe un número del 1 al 100: Es mayor que 50.\n'
+                                       'Intento 2, escribe un número del 1 al 100: Es menor que 75.\n'
+                                       'Intento 3, escribe un número del 1 al 100: Es menor que 62.\n'
+                                       'Intento 4, escribe un número del 1 al 100: Es mayor que 56.\n'
+                                       'Intento 5, escribe un número del 1 al 100: '
+                                       '¡Correcto! Era el 59. Lo adivinaste en 5 intentos.\n'),
+            '18_gatitos.c': ('¿Cuántos gatitos dibujo? Escribe un número del 1 al 6: \n'
+                             + ' /\\_/\\   ' * 6 + '\n'
                              '( o.o )  ( ^.^ )  ( -.- )  ( *.* )  ( O.O )  ( u.u )  \n'
                              ' > w <    > v <    > w <    > o <    > w <    > 3 <   \n'
                              '\n6 gatitos listos para compilar. Miau.\n'),
@@ -715,43 +723,113 @@ class TestInterfaz(unittest.TestCase):
         self.app.trabajo += 1          # detiene cualquier ejecución en curso
         cerrar_ventana(self.root)
 
-    def esperar_ejecucion(self, segundos=10):
-        import time
-        limite = time.time() + segundos
-        while 'salida.txt' not in (self.app.resultado.archivos if self.app.resultado else {}):
-            if time.time() > limite:
-                self.fail('la ejecución no terminó a tiempo')
-            self.root.update()
+    def consola(self):
         return self.app.salida.get('1.0', 'end-1c')
 
+    def esperar(self, condicion, segundos=10, que='la ejecución'):
+        import time
+        limite = time.time() + segundos
+        while not condicion():
+            if time.time() > limite:
+                self.fail(f'{que} no llegó a tiempo')
+            self.root.update()
+
+    def esperar_ejecucion(self, segundos=10):
+        """Espera a que el programa termine y devuelve el texto de la consola."""
+        self.esperar(lambda: self.app.corrida is None, segundos)
+        return self.consola()
+
+    def esperar_que_pida_datos(self):
+        self.esperar(lambda: self.app.corrida and self.app.corrida.vm.esperando_entrada, que='el scanf')
+
+    def detener_habilitado(self):
+        return not self.app.boton_detener.instate(['disabled'])
+
+    def programa(self, codigo):
+        self.app.editor.delete('1.0', 'end')
+        self.app.editor.insert('1.0', codigo)
+
     def cargar(self, nombre):
-        nombres = [n for n, _, _ in self.app.ejemplos]
+        nombres = [n for n, _ in self.app.ejemplos]
         self.app.combo.current(nombres.index(nombre))
         self.app.cargar_ejemplo()
 
-    def test_arranca_con_el_primer_ejemplo_y_lo_ejecuta(self):
+    def test_arranca_compilando_y_ejecuta_con_f5(self):
+        """Como Dev C++: abrir solo compila; el programa corre con ▶ Ejecutar (F5)."""
+        self.assertIsNone(self.app.corrida)
+        self.assertIn('Ejecutar (F5)', self.consola())
+        self.assertIn('Compila sin errores', self.app.estado.cget('text'))
+        self.app.ejecutar()
         self.assertIn('fib(9) = 34', self.esperar_ejecucion())
+        self.assertIn('[proceso terminado con código 0]', self.consola())
         self.assertIn('Compilado y ejecutado', self.app.estado.cget('text'))
         self.assertFalse(self.app.modificado)
 
-    def test_ejemplo_con_scanf_carga_su_entrada(self):
+    def test_scanf_espera_en_la_consola(self):
+        """scanf se detiene, lo tecleado se ve en la consola y Enter lo envía."""
         self.cargar('13_ordenamiento_burbuja.c')
-        self.assertEqual(self.app.entrada.get('1.0', 'end-1c').split(), '42 7 19 3 88 1 56 23'.split())
-        self.assertIn('1 3 7 19 23 42 56 88', self.esperar_ejecucion())
+        self.app.ejecutar()
+        self.esperar_que_pida_datos()
+        self.assertTrue(self.detener_habilitado())
+        self.assertIn('Esperando datos', self.app.estado.cget('text'))
+        self.assertIn('Ctrl+Z para terminar', self.consola())
+        self.app.enviar_linea('42 7 19 3 88 1 56 23')
+        self.esperar_que_pida_datos()                        # lee hasta el fin de la entrada
+        self.app.fin_de_entrada()                            # Ctrl+Z
+        salida = self.esperar_ejecucion()
+        self.assertIn('42 7 19 3 88 1 56 23\n^Z\n', salida)  # el eco de lo tecleado
+        self.assertIn('1 3 7 19 23 42 56 88', salida)
+        self.assertFalse(self.detener_habilitado())
+        self.assertIn('42 7 19 3 88 1 56 23', self.app.resultado.archivos['salida.txt'])
+
+    def test_calculadora_en_la_consola(self):
+        """Una respuesta por línea, recupera las entradas inválidas y Ctrl+Z la termina."""
+        self.cargar('calcheiran.c')
+        self.app.ejecutar()
+        for linea in ('1', '8 2', 'a', '4', '7 2'):
+            self.esperar_que_pida_datos()
+            self.app.enviar_linea(linea)
+        self.esperar_que_pida_datos()
+        salida = self.consola()
+        self.assertIn('Elige una opcion: 1\nIngresa dos numeros (ej. 8 2): 8 2\nResultado: 10\n', salida)
+        self.assertIn('Elige una opcion: a\nEntrada no valida', salida)
+        self.assertIn('Resultado: 3.50', salida)
+        self.app.fin_de_entrada()                            # Ctrl+Z
+        salida = self.esperar_ejecucion()
+        self.assertIn('^Z\nHasta luego!', salida)
+
+    def test_lo_impreso_en_la_consola_no_se_borra(self):
+        self.cargar('13_ordenamiento_burbuja.c')
+        self.app.ejecutar()
+        self.esperar_que_pida_datos()
+        antes = self.consola()
+        self.app.salida.mark_set('insert', '1.0')
+        evento = type('E', (), {'keysym': 'BackSpace', 'state': 0, 'char': ''})()
+        self.assertEqual(self.app._consola_tecla(evento), 'break')
+        self.assertEqual(self.consola(), antes)
+        self.app.detener()
+
+    def test_editar_no_ejecuta(self):
+        self.programa('int main() { printf("hola\\n"); return 0; }')
+        self.app.compilar()
+        self.assertIsNone(self.app.corrida)
+        self.assertNotIn('hola', self.consola())
 
     def test_errores_en_el_panel_de_problemas(self):
         self.cargar('03_errores_lexicos_sintacticos.c')
         self.root.update()
         self.assertEqual(len(self.app.tabla.get_children()), 3)
-        self.assertIn('no se ejecutó', self.app.salida.get('1.0', 'end-1c'))
+        self.assertIn('no se ejecutó', self.consola())
         self.assertTrue(self.app.editor.tag_ranges('err'))
 
     def test_la_mascota_reacciona(self):
+        self.app.ejecutar()
         self.esperar_ejecucion()
         self.assertEqual(self.app.mascota.estado, 'feliz')
         self.cargar('03_errores_lexicos_sintacticos.c')
         self.assertEqual(self.app.mascota.estado, 'triste')
         self.cargar('17_fuera_de_rango.c')
+        self.app.ejecutar()
         self.esperar_ejecucion()
         self.assertEqual(self.app.mascota.estado, 'sorprendido')
 
@@ -759,18 +837,150 @@ class TestInterfaz(unittest.TestCase):
         self.app.mascota._clic()
         self.assertTrue(self.app.pista.cget('text').startswith('Miau:'))
 
-    def test_bucle_infinito_no_bloquea_y_se_abandona_al_editar(self):
-        self.app.editor.delete('1.0', 'end')
-        self.app.editor.insert('1.0', 'int main() { while (1) { } return 0; }')
-        self.app.compilar()
+    def test_bucle_infinito_no_bloquea_y_f5_lo_reinicia(self):
+        self.programa('int main() { while (1) { } return 0; }')
+        self.app.ejecutar()
         # el bucle de eventos real (no update(), que procesaría todas las tandas seguidas)
         self.root.after(300, self.root.quit)
         self.root.mainloop()
-        self.assertIn('Ejecutando', self.app.salida.get('1.0', 'end-1c'))
-        self.app.editor.delete('1.0', 'end')
-        self.app.editor.insert('1.0', 'int main() { printf("ya\\n"); return 0; }')
-        self.app.compilar()
+        self.assertIsNotNone(self.app.corrida)
+        self.programa('int main() { printf("ya\\n"); return 0; }')
+        self.app.ejecutar()
         self.assertIn('ya', self.esperar_ejecucion(5))
+
+    def test_boton_detener_siempre_visible(self):
+        """▶ Ejecutar y ■ Detener están siempre a la vista; Detener se habilita mientras corre."""
+        self.assertFalse(self.detener_habilitado())
+        self.programa('int main() { printf("antes\\n"); while (1) { } return 0; }')
+        self.app.ejecutar()
+        self.root.after(300, self.root.quit)
+        self.root.mainloop()
+        self.assertTrue(self.detener_habilitado())
+        self.app.detener()                                   # apagar
+        salida = self.consola()
+        self.assertIn('antes', salida)                       # conserva lo que ya imprimió
+        self.assertIn('detenida por el usuario', salida)
+        self.assertFalse(self.detener_habilitado())
+        self.assertIn('Detenido', self.app.estado.cget('text'))
+        self.assertEqual(self.app.mascota.estado, 'durmiendo')
+        self.root.update()                                   # ninguna tanda vieja sigue corriendo
+        self.assertIn('detenida por el usuario', self.consola())
+        self.app.ejecutar()                                  # encender de nuevo
+        self.assertTrue(self.detener_habilitado())
+        self.app.detener()
+
+    def test_detener_mientras_espera_datos(self):
+        self.cargar('calcheiran.c')
+        self.app.ejecutar()
+        self.esperar_que_pida_datos()
+        self.app.detener()
+        self.assertIsNone(self.app.corrida)
+        self.assertIn('detenida por el usuario', self.consola())
+        self.assertEqual(str(self.app.salida.cget('state')), 'disabled')
+
+    def test_errores_al_estilo_netbeans(self):
+        """Insignia en el margen, mensaje con «ver más» al final de la línea y ventana de detalle."""
+        self.cargar('03_errores_lexicos_sintacticos.c')
+        self.root.update()
+        anot = self.app.anotaciones
+        self.assertEqual(sorted(anot.lentes), [2, 3, 4])
+        self.assertEqual(len(self.app.numeros.image_names()), 3)          # una insignia por línea con error
+        textos = [w.cget('text') for w in anot.lentes[3].winfo_children()]
+        self.assertIn('ver más', textos)
+        self.app.ver_detalle(3)
+        ventana = self.app.detalle.ventana
+        self.assertIsNotNone(ventana)
+        self.assertIn('línea 3', ventana.title())
+        self.app.detalle.cerrar()
+        self.assertIsNone(self.app.detalle.ventana)
+        # al corregir el programa desaparecen
+        self.app.editor.delete('1.0', 'end')
+        self.app.editor.insert('1.0', 'int main() { return 0; }')
+        self.app.compilar()
+        self.assertEqual(anot.lentes, {})
+        self.assertFalse(self.app.numeros.image_names())
+
+
+class TestEntradaInteractiva(unittest.TestCase):
+    """scanf que espera a que el usuario escriba, como la consola de Dev C++."""
+
+    def maquina(self, src):
+        from compilador.pipeline import preparar
+        r, vm = preparar(src, interactiva=True)
+        self.assertIsNotNone(vm, [d.mensaje for d in r.diagnosticos])
+        return vm
+
+    def test_espera_reanuda_y_hace_eco(self):
+        vm = self.maquina('int main() { int a; int b; printf("dame: "); scanf("%d %d", &a, &b); '
+                          'printf("suma=%d\\n", a + b); return 0; }')
+        self.assertIsNone(vm.avanzar(1000))
+        self.assertTrue(vm.esperando_entrada)
+        self.assertEqual(''.join(vm.salida), 'dame: ')
+        vm.escribir_entrada('8')                      # falta el segundo número: sigue esperando
+        self.assertIsNone(vm.avanzar(1000))
+        self.assertTrue(vm.esperando_entrada)
+        vm.escribir_entrada('2')
+        ejecucion = vm.avanzar(1000)
+        self.assertEqual(ejecucion.salida, 'dame: 8\n2\nsuma=10\n')
+
+    def test_ctrl_z_da_eof(self):
+        vm = self.maquina('int main() { int x; int n = scanf("%d", &x); printf("n=%d\\n", n); return 0; }')
+        vm.avanzar(1000)
+        vm.cerrar_entrada()
+        self.assertEqual(vm.avanzar(1000).salida, '^Z\nn=-1\n')
+
+    def test_no_gasta_pasos_mientras_espera(self):
+        vm = self.maquina('int main() { int x; scanf("%d", &x); return x; }')
+        vm.avanzar(1000)
+        pasos = vm.pasos
+        for _ in range(5):
+            self.assertIsNone(vm.avanzar(1000))
+        self.assertEqual(vm.pasos, pasos)
+
+    def test_calculadora_recupera_entradas_invalidas(self):
+        salida, codigo = ejecutar(leer_ejemplo('calcheiran.c'), entrada_de_ejemplo('calcheiran.c'))
+        self.assertEqual(codigo, 0)
+        for esperado in ('Resultado: 10', 'Resultado: -7', 'Resultado: 42', 'Resultado: 3.50',
+                         'Resultado: -0.33', 'no se puede dividir entre cero', 'Entrada no valida, escribe un numero',
+                         'Opcion no valida', 'escribe dos numeros', 'Hasta luego!'):
+            self.assertIn(esperado, salida)
+
+
+class TestDetalle(unittest.TestCase):
+    """El texto del detalle completo de un error (lo que se ve al pulsar «ver más»)."""
+
+    def diagnostico(self, src):
+        return compilar(src).diagnosticos[0]
+
+    def test_fragmento_marca_la_columna_como_gcc(self):
+        from compilador import detalle
+        src = 'int main() {\n  int a = 5 @ 2;\n  return 0;\n}'
+        lineas = detalle.fragmento(src, self.diagnostico(src))
+        self.assertEqual([t for _, t in lineas], ['codigo', 'actual', 'marca', 'codigo'])
+        actual, marca = lineas[1][0], lineas[2][0]
+        self.assertEqual(marca.index('^'), actual.index('@'))
+
+    def test_marca_cubre_todo_el_token(self):
+        from compilador import detalle
+        src = 'int main() {\n  return zorro;\n}'
+        d = self.diagnostico(src)
+        marca = detalle.fragmento(src, d)[2][0]
+        self.assertIn('^~~~~', marca)
+
+    def test_pista_y_explicacion(self):
+        from compilador import detalle
+        d = self.diagnostico('int main() {\n  int a = 3\n  return a;\n}')
+        self.assertIn("';'", detalle.pista(d))
+        self.assertIn('sintáctico', detalle.explicacion(d))
+        completo = detalle.texto_completo('int main() {\n  int a = 3\n  return a;\n}', d)
+        self.assertIn('Cómo arreglarlo', completo)
+
+    def test_resumen_acorta_los_mensajes_largos(self):
+        from compilador import detalle
+        self.assertEqual(detalle.resumen('corto'), 'corto')
+        largo = detalle.resumen('x' * 200, 20)
+        self.assertEqual(len(largo), 20)
+        self.assertTrue(largo.endswith('…'))
 
 
 class TestGatitos(unittest.TestCase):

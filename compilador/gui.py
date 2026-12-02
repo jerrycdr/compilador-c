@@ -1,5 +1,5 @@
-"""Interfaz gráfica (tkinter): editor, entrada/salida del programa, problemas y una
-pestaña por cada fase del compilador.
+"""Interfaz gráfica (tkinter): editor, consola interactiva (como la de Dev C++),
+problemas y una pestaña por cada fase del compilador.
 
 El programa se ejecuta por tandas, intercaladas con los eventos de la ventana,
 para que la interfaz nunca se congele aunque el programa tenga un bucle infinito.
@@ -18,6 +18,7 @@ from tkinter import font as tkfont
 from typing import List, Optional, Tuple
 
 from . import gatitos
+from .anotaciones import Anotaciones, VentanaDetalle
 from .comun import NOMBRE_APP, PALABRAS_RESERVADAS
 from .ensamblador import OPCODES
 from .pipeline import ARCHIVOS, Resultado, completar, preparar
@@ -50,6 +51,10 @@ ROSA_BORDE = '#ec9ab5'
 ROSA_FUERTE = '#f59abb'         # botón Ejecutar
 ROSA_FUERTE_HOVER = '#f8b2cb'
 ROSA_FUERTE_PULSADO = '#ee86ab'
+CORAL_DETENER = '#f4a3a3'       # botón Detener (mientras el programa corre)
+CORAL_DETENER_HOVER = '#f7baba'
+CORAL_DETENER_PULSADO = '#ec8a8a'
+TEXTO_EJECUTAR, TEXTO_DETENER = '▶ Ejecutar (F5)', '■ Detener (Shift+F5)'
 ROSA_SELECCION = '#f9cfe0'
 ROSA_TEXTO = '#5a2a3c'          # ciruela oscuro: se lee bien sobre el rosa
 
@@ -111,15 +116,22 @@ def leer(ruta: str) -> str:
         return f.read()
 
 
-def cargar_ejemplos() -> List[Tuple[str, str, str]]:
-    """(nombre, código, entrada) de cada programa de la carpeta ejemplos/.
-    La entrada sale del archivo .entrada del mismo nombre, si existe."""
-    ejemplos = []
-    for ruta in sorted(glob.glob(os.path.join(CARPETA_EJEMPLOS, '*.c'))):
-        ruta_entrada = ruta[:-2] + '.entrada'
-        entrada = leer(ruta_entrada) if os.path.exists(ruta_entrada) else ''
-        ejemplos.append((os.path.basename(ruta), leer(ruta), entrada))
-    return ejemplos
+def cargar_ejemplos() -> List[Tuple[str, str]]:
+    """(nombre, código) de cada programa de la carpeta ejemplos/. Sus archivos
+    .entrada son para el modo consola y las pruebas: en la interfaz, los datos
+    se escriben en la consola mientras el programa corre."""
+    return [(os.path.basename(ruta), leer(ruta))
+            for ruta in sorted(glob.glob(os.path.join(CARPETA_EJEMPLOS, '*.c')))]
+
+
+class Corrida:
+    """Un programa en marcha: su máquina virtual, su propio resultado (así editar el
+    código no lo mezcla con la compilación nueva) y cuántos trozos de su salida ya
+    se mostraron en la consola."""
+
+    def __init__(self, numero: int, vm, resultado: Resultado, inicio: float):
+        self.numero, self.vm, self.resultado, self.inicio = numero, vm, resultado, inicio
+        self.mostrados = 0
 
 
 def texto_de_solo_lectura(padre, fuente, **opciones) -> tk.Text:
@@ -156,8 +168,11 @@ class App:
         self.ruta: Optional[str] = None
         self.modificado = False
         self.pendiente = None                   # recompilación programada (after)
-        self.trabajo = 0                        # número de la última compilación pedida
+        self.trabajo = 0                        # número de la última ejecución pedida
+        self.corrida: Optional[Corrida] = None  # el programa que está corriendo en la consola
+        self.consola_usada = False              # la consola ya muestra una ejecución (no la ayuda)
         self.ejemplos = cargar_ejemplos()
+        self.fuente_compilada = ''               # el código de la última compilación (para el detalle)
 
         self.fuente = tkfont.nametofont('TkFixedFont').copy()
         self.fuente.configure(size=11)
@@ -180,13 +195,13 @@ class App:
             self._cargar(archivo)
         elif self.ejemplos:
             self.combo.current(0)
-            self._poner_programa(self.ejemplos[0][1], self.ejemplos[0][2])
+            self._poner_programa(self.ejemplos[0][1])
             self.titulo_editor.configure(text=f'Código fuente — ejemplo {self.ejemplos[0][0]}')
             root.title(f'{self.ejemplos[0][0]} — {NOMBRE_APP}')
         else:
-            self._poner_programa(PROGRAMA_NUEVO, '')
+            self._poner_programa(PROGRAMA_NUEVO)
         root.protocol('WM_DELETE_WINDOW', self.salir)
-        self.compilar()
+        self.compilar()                          # como Dev C++: abrir no ejecuta, eso es con F5
 
     # ======================================================== construcción
     def _estilos(self) -> None:
@@ -212,6 +227,11 @@ class App:
         estilo.configure('Ejecutar.TButton', font=self.fuente_negrita, background=ROSA_FUERTE)
         estilo.map('Ejecutar.TButton',
                    background=[('pressed', ROSA_FUERTE_PULSADO), ('active', ROSA_FUERTE_HOVER)])
+        estilo.configure('Detener.TButton', font=self.fuente_negrita, background=CORAL_DETENER)
+        estilo.map('Detener.TButton',
+                   background=[('disabled', '#f6e9ee'), ('pressed', CORAL_DETENER_PULSADO),
+                               ('active', CORAL_DETENER_HOVER)],
+                   foreground=[('disabled', '#c4aab4')])
 
         # barra de herramientas con un rosa un poco más marcado
         estilo.configure('Barra.TFrame', background=ROSA_BARRA)
@@ -250,15 +270,21 @@ class App:
             ttk.Button(barra, text=texto, command=comando).pack(side='left', padx=(0, 4))
         ttk.Separator(barra, orient='vertical').pack(side='left', fill='y', padx=8)
         ttk.Label(barra, text='Ejemplos:', style='Barra.TLabel').pack(side='left', padx=(0, 4))
-        self.combo = ttk.Combobox(barra, state='readonly', width=30, values=[n for n, _, _ in self.ejemplos])
+        self.combo = ttk.Combobox(barra, state='readonly', width=24, values=[n for n, _ in self.ejemplos])
         self.combo.pack(side='left')
         self.combo.bind('<<ComboboxSelected>>', self.cargar_ejemplo)
         ttk.Separator(barra, orient='vertical').pack(side='left', fill='y', padx=8)
         # ancho explícito: así el texto completo cabe aunque cambie el DPI o la fuente
-        texto_ejecutar, texto_exportar = '▶  Ejecutar  (F5)', 'Exportar fases…'
-        ttk.Button(barra, text=texto_ejecutar, style='Ejecutar.TButton', width=len(texto_ejecutar) + 2,
-                   command=self.compilar).pack(side='left')
-        ttk.Button(barra, text=texto_exportar, width=len(texto_exportar) + 2,
+        texto_exportar = 'Exportar fases…'
+        # encender y apagar, siempre a la vista: Detener se habilita mientras el programa corre
+        self.boton_ejecutar = ttk.Button(barra, text=TEXTO_EJECUTAR, style='Ejecutar.TButton',
+                                         width=len(TEXTO_EJECUTAR) + 1, command=self.ejecutar)
+        self.boton_ejecutar.pack(side='left')
+        self.boton_detener = ttk.Button(barra, text=TEXTO_DETENER, style='Detener.TButton',
+                                        width=len(TEXTO_DETENER) + 1, command=self.detener)
+        self.boton_detener.pack(side='left', padx=(4, 0))
+        self.boton_detener.state(['disabled'])
+        ttk.Button(barra, text=texto_exportar, width=len(texto_exportar) + 1,
                    command=self.exportar).pack(side='left', padx=4)
         ttk.Button(barra, text='A+', width=3, command=lambda: self.zoom(+1)).pack(side='right')
         ttk.Button(barra, text='A−', width=3, command=lambda: self.zoom(-1)).pack(side='right', padx=4)
@@ -308,7 +334,11 @@ class App:
                               inactiveselectbackground='#fbe3ec')
         self.scroll_v = ttk.Scrollbar(caja, orient='vertical', command=self._yview)
         scroll_h = ttk.Scrollbar(caja, orient='horizontal', command=self.editor.xview)
-        self.editor.configure(yscrollcommand=self._yset, xscrollcommand=scroll_h.set)
+
+        def xset(a, b):
+            scroll_h.set(a, b)
+            self.anotaciones.recolocar()
+        self.editor.configure(yscrollcommand=self._yset, xscrollcommand=xset)
         scroll_h.pack(side='bottom', fill='x')
         self.scroll_v.pack(side='right', fill='y')
         self.numeros.pack(side='left', fill='y')
@@ -322,6 +352,9 @@ class App:
         self.editor.tag_raise('err')
         self.editor.tag_raise('sel')
         self.numeros.tag_configure('der', justify='right')
+        # errores al estilo NetBeans: insignia en el margen y mensaje con «ver más» al final de la línea
+        self.anotaciones = Anotaciones(self.editor, self.numeros, self.fuente, self.ver_detalle)
+        self.detalle = VentanaDetalle(self.root)
         return marco
 
     def _problemas(self, padre) -> ttk.Frame:
@@ -343,6 +376,8 @@ class App:
         vs.pack(side='right', fill='y')
         self.tabla.pack(side='left', fill='both', expand=True)
         self.tabla.bind('<<TreeviewSelect>>', self.ir_a_problema)
+        self.tabla.bind('<Double-1>', self._detalle_de_la_tabla)
+        self.tabla.bind('<Return>', self._detalle_de_la_tabla)
         return marco
 
     def _fases(self, padre) -> ttk.Frame:
@@ -350,24 +385,21 @@ class App:
         self.pestanas = ttk.Notebook(marco)
         self.pestanas.pack(fill='both', expand=True)
 
-        # --- pestaña de ejecución: entrada (scanf) y salida (printf)
+        # --- pestaña de ejecución: una consola interactiva, como la de Dev C++
         ejecucion = ttk.Frame(self.pestanas, padding=(8, 8, 8, 4))
         self.pestanas.add(ejecucion, text='  ▶ Ejecución  ')
-        ttk.Label(ejecucion, text='Entrada', style='Titulo.TLabel').pack(anchor='w')
-        ttk.Label(ejecucion, text='Lo que leerá scanf. Escribe aquí los datos antes de ejecutar.',
+        ttk.Label(ejecucion, text='Consola', style='Titulo.TLabel').pack(anchor='w')
+        ttk.Label(ejecucion, text='Aquí corre tu programa, como en Dev C++: cuando pida datos, escríbelos y '
+                                  'pulsa Enter. Ctrl+Z termina la entrada.',
                   style='Tenue.TLabel').pack(anchor='w', pady=(0, 3))
-        caja = ttk.Frame(ejecucion, borderwidth=1, relief='solid')
-        caja.pack(fill='x')
-        self.entrada = tk.Text(caja, height=4, wrap='word', font=self.fuente, padx=8, pady=4, borderwidth=0,
-                               highlightthickness=0, undo=True)
-        self.entrada.pack(fill='x')
-        self.entrada.bind('<<Modified>>', self._entrada_modificada)
-        ttk.Label(ejecucion, text='Salida', style='Titulo.TLabel').pack(anchor='w', pady=(10, 3))
         self.salida = texto_de_solo_lectura(ejecucion, self.fuente, background=CONSOLA_FONDO,
-                                            foreground=CONSOLA_TEXTO, insertbackground=CONSOLA_TEXTO)
+                                            foreground=CONSOLA_TEXTO, insertbackground=CONSOLA_TEXTO,
+                                            insertwidth=2)
         self.salida.tag_configure('fin_ok', foreground='#8bd49c')
         self.salida.tag_configure('fin_error', foreground='#ff8a80')
         self.salida.tag_configure('tenue', foreground='#9aa0a6')
+        self.salida.tag_configure('tecleado', foreground='#ffa8cb')     # lo que escribe el usuario
+        self._consola_teclas()
 
         # --- una pestaña por fase
         self.visores = {}
@@ -384,7 +416,8 @@ class App:
 
     def _atajos(self) -> None:
         r, ed = self.root, self.editor
-        r.bind('<F5>', lambda e: self.compilar())
+        r.bind('<F5>', lambda e: self.ejecutar())
+        r.bind('<Shift-F5>', lambda e: self.detener())
         r.bind('<Control-s>', lambda e: self.guardar())
         r.bind('<Control-o>', lambda e: self.abrir())
         r.bind('<Control-n>', lambda e: self.nuevo())
@@ -394,7 +427,7 @@ class App:
             r.bind(tecla, lambda e: self.zoom(-1))
         r.bind('<Control-MouseWheel>', lambda e: self.zoom(+1 if e.delta > 0 else -1))
         # en un Text, Ctrl+O y Ctrl+N ya hacen otra cosa (insertar línea, bajar): se anulan
-        for widget in (self.editor, self.entrada):
+        for widget in (self.editor, self.salida):
             widget.bind('<Control-o>', lambda e: (self.abrir(), 'break')[1])
             widget.bind('<Control-n>', lambda e: (self.nuevo(), 'break')[1])
         ed.bind('<<Modified>>', self._editor_modificado)
@@ -403,18 +436,16 @@ class App:
         ed.bind('<Tab>', self._tabulador)
         ed.bind('<Return>', self._nueva_linea)
         ed.bind('<braceright>', self._cerrar_llave)
+        ed.bind('<Alt-Return>', self._detalle_en_el_cursor)     # como Alt+Enter en NetBeans
 
     # ============================================================ edición
-    def _poner_programa(self, codigo: str, entrada: str) -> None:
+    def _poner_programa(self, codigo: str) -> None:
         self.editor.delete('1.0', 'end')
         self.editor.insert('1.0', codigo)
         self.editor.edit_reset()
         self.editor.edit_modified(False)      # cargar no cuenta como "modificado"
         self.editor.mark_set('insert', '1.0')
-        self.entrada.delete('1.0', 'end')
-        self.entrada.insert('1.0', entrada)
-        self.entrada.edit_reset()
-        self.entrada.edit_modified(False)
+        self.consola_usada = False            # la consola vuelve a mostrar la ayuda para ejecutar
         self._marcar_modificado(False)
         self._resaltar_editor()
 
@@ -423,11 +454,6 @@ class App:
             self.editor.edit_modified(False)
             self._marcar_modificado(True)
             self._resaltar_editor()
-            self.programar_compilacion()
-
-    def _entrada_modificada(self, ev=None) -> None:
-        if self.entrada.edit_modified():
-            self.entrada.edit_modified(False)
             self.programar_compilacion()
 
     def _marcar_modificado(self, valor: bool) -> None:
@@ -477,18 +503,15 @@ class App:
         for tag in COLORES:
             self.editor.tag_remove(tag, '1.0', 'end')
         resaltar(self.editor, fuente, RX_C)
-        n = fuente.count('\n') + 1
-        self.numeros.configure(state='normal', width=max(3, len(str(n))) + 1)
-        self.numeros.delete('1.0', 'end')
-        self.numeros.insert('1.0', '\n'.join(str(i) for i in range(1, n + 1)), 'der')
-        self.numeros.configure(state='disabled')
-        self.numeros.yview_moveto(self.editor.yview()[0])
+        self.anotaciones.pintar_margen(fuente.count('\n') + 1)
+        self.anotaciones.recolocar()
         self._cursor_movido()
 
     # -- scroll sincronizado entre el editor y la numeración de líneas
     def _yset(self, a, b) -> None:
         self.scroll_v.set(a, b)
         self.numeros.yview_moveto(a)
+        self.anotaciones.recolocar()
 
     def _yview(self, *args) -> None:
         self.editor.yview(*args)
@@ -498,6 +521,7 @@ class App:
         actual = self.fuente.cget('size')
         i = min(range(len(TAMANOS_LETRA)), key=lambda k: abs(TAMANOS_LETRA[k] - actual))
         self.fuente.configure(size=TAMANOS_LETRA[max(0, min(len(TAMANOS_LETRA) - 1, i + paso))])
+        self.anotaciones.cambio_de_letra()
 
     # ============================================================ archivos
     def _confirmar_descartar(self) -> bool:
@@ -509,15 +533,13 @@ class App:
         return self.guardar() if r else True
 
     def _cargar(self, ruta: str) -> None:
-        ruta_entrada = os.path.splitext(ruta)[0] + '.entrada'
-        entrada = leer(ruta_entrada) if os.path.exists(ruta_entrada) else ''
         self.ruta = ruta
-        self._poner_programa(leer(ruta), entrada)
+        self._poner_programa(leer(ruta))
 
     def nuevo(self) -> None:
         if self._confirmar_descartar():
             self.ruta = None
-            self._poner_programa(PROGRAMA_NUEVO, '')
+            self._poner_programa(PROGRAMA_NUEVO)
             self.compilar()
 
     def abrir(self) -> None:
@@ -541,9 +563,9 @@ class App:
     def cargar_ejemplo(self, ev=None) -> None:
         if not self._confirmar_descartar():
             return
-        nombre, codigo, entrada = self.ejemplos[self.combo.current()]
+        nombre, codigo = self.ejemplos[self.combo.current()]
         self.ruta = None
-        self._poner_programa(codigo, entrada)
+        self._poner_programa(codigo)
         self._marcar_modificado(False)
         self.titulo_editor.configure(text=f'Código fuente — ejemplo {nombre}')
         self.root.title(f'{nombre} — {NOMBRE_APP}')
@@ -563,63 +585,276 @@ class App:
     def salir(self) -> None:
         if self._confirmar_descartar():
             self.trabajo += 1               # detiene la ejecución en curso
+            self.corrida = None
             self.root.destroy()
 
     # ========================================================= compilación
     def programar_compilacion(self) -> None:
-        """Recompila un momento después de la última tecla."""
+        """Recompila (sin ejecutar) un momento después de la última tecla."""
         if self.pendiente:
             self.root.after_cancel(self.pendiente)
         self.pendiente = self.root.after(ESPERA_RECOMPILAR_MS, self.compilar)
 
-    def compilar(self) -> None:
-        """Compila (fases 1 a 7) y empieza a ejecutar el programa por tandas.
-
-        La ejecución avanza PASOS_POR_TANDA instrucciones cada vez y devuelve el
-        control a la ventana entre tanda y tanda: así la interfaz responde aunque
-        el programa tenga un bucle infinito. Cada compilación nueva tiene un número;
-        una ejecución cuyo número ya no es el último deja de avanzar sola.
-        """
+    def _preparar(self, interactiva: bool):
+        """Compila el código del editor (fases 1 a 7) y actualiza errores y pestañas.
+        Devuelve la máquina virtual lista para ejecutar, o None si hubo errores."""
         if self.pendiente:
             self.root.after_cancel(self.pendiente)
             self.pendiente = None
-        self.trabajo += 1
-        numero = self.trabajo
         fuente = self.editor.get('1.0', 'end-1c')
-        entrada = self.entrada.get('1.0', 'end-1c')
-        inicio = time.perf_counter()
         try:
-            self.resultado, vm = preparar(fuente, entrada)
+            self.resultado, vm = preparar(fuente, interactiva=interactiva)
         except Exception as ex:   # error interno inesperado
             self.estado.configure(text='✗ Error interno del compilador', fg=COLOR_ERROR)
             messagebox.showerror('Error interno del compilador', repr(ex))
-            return
+            return None
+        self.fuente_compilada = fuente
         self._marcar_problemas_en_editor(fuente)
+        self.anotaciones.actualizar(self.resultado.diagnosticos)
         self._mostrar_problemas()
         self._mostrar_fases()
         self._cursor_movido()
-        if vm is None:
-            self._mostrar_salida()
-            self._mostrar_estado(time.perf_counter() - inicio)
-        else:
-            self._mostrar_salida(ejecutando=True)
-            self._ejecutar_tanda(numero, vm, inicio)
+        return vm
 
-    def _ejecutar_tanda(self, numero: int, vm, inicio: float) -> None:
-        if numero != self.trabajo:
-            return                           # hubo una compilación más nueva: esta se abandona
-        ejecucion = vm.avanzar(PASOS_POR_TANDA)
-        if ejecucion is None:                # sigue corriendo
-            segundos = time.perf_counter() - inicio
+    def compilar(self) -> None:
+        """Solo compila: marca los errores en vivo mientras se escribe, como Dev C++.
+        El programa en marcha (si hay uno) sigue corriendo; ejecutar es con F5."""
+        self._preparar(interactiva=False)
+        if self.resultado is None:
+            return
+        if not self.consola_usada and not self.corrida:
+            self._consola_ayuda()
+        if not self.corrida:
+            self._mostrar_estado_compilacion()
+
+    def ejecutar(self) -> None:
+        """▶ Ejecutar (F5): compila y, si no hay errores, corre el programa en la consola.
+
+        La ejecución avanza PASOS_POR_TANDA instrucciones cada vez y devuelve el
+        control a la ventana entre tanda y tanda: así la interfaz responde aunque
+        el programa tenga un bucle infinito. Cuando scanf necesita datos, la
+        máquina se pausa hasta que el usuario escribe una línea en la consola.
+        Cada ejecución tiene un número; una cuyo número ya no es el último deja
+        de avanzar sola (así F5 reinicia el programa).
+        """
+        self.trabajo += 1
+        self._en_marcha(None)
+        vm = self._preparar(interactiva=True)
+        if self.resultado is None:
+            return
+        self.consola_usada = True
+        if vm is None:
+            self._consola_sin_ejecutar()
+            self._mostrar_estado(self.resultado, 0)
+            return
+        self.corrida = Corrida(self.trabajo, vm, self.resultado, time.perf_counter())
+        self._consola_limpiar()
+        self._en_marcha(self.corrida)
+        self.estado.configure(text='▶ Ejecutando…', fg=COLOR_TENUE)
+        self.pestanas.select(0)
+        self.salida.focus_set()
+        self._ejecutar_tanda(self.trabajo)
+
+    def detener(self) -> None:
+        """■ Detener (Shift+F5): apaga el programa en marcha y deja lo que alcanzó a imprimir."""
+        c = self.corrida
+        if not c:
+            return
+        self.trabajo += 1                    # la próxima tanda ya no se ejecuta
+        self._volcar_salida()
+        self._terminar(c.vm.detener())
+
+    def _en_marcha(self, corrida: Optional[Corrida]) -> None:
+        """Recuerda qué programa corre; habilita Detener y la escritura en la consola."""
+        self.corrida = corrida
+        self.boton_detener.state(['!disabled'] if corrida else ['disabled'])
+        self.salida.configure(state='normal' if corrida else 'disabled')
+
+    def _ejecutar_tanda(self, numero: int) -> None:
+        c = self.corrida
+        if not c or numero != c.numero or numero != self.trabajo:
+            return                           # hubo una ejecución más nueva, o se detuvo: esta se abandona
+        ejecucion = c.vm.avanzar(PASOS_POR_TANDA)
+        self._volcar_salida()
+        if ejecucion is not None:
+            self._terminar(ejecucion)
+        elif c.vm.esperando_entrada:         # scanf espera: no se reprograma hasta que llegue una línea
+            self.estado.configure(text='⌨ Esperando datos: escribe en la consola y pulsa Enter  '
+                                       '(■ Detener o Shift+F5 para pararlo)', fg=COLOR_TENUE)
+            self.mascota.animo('pensando')
+            self.salida.mark_set('insert', 'end-1c')
+            self.salida.see('end')
+        else:                                # sigue corriendo
+            segundos = time.perf_counter() - c.inicio
             if segundos > 0.3:
-                self.estado.configure(text=f'⏳ Ejecutando… {segundos:.1f} s  (edita el código para detenerlo)',
+                self.estado.configure(text=f'⏳ Ejecutando… {segundos:.1f} s  (■ Detener o Shift+F5 para pararlo)',
                                       fg=COLOR_TENUE)
                 self.mascota.animo('pensando')
-            self.root.after_idle(lambda: self.root.after(0, self._ejecutar_tanda, numero, vm, inicio))
+            self.root.after_idle(lambda: self.root.after(0, self._ejecutar_tanda, numero))
+
+    def _terminar(self, ejecucion) -> None:
+        """El programa terminó (o lo detuvieron): pone la línea final y apaga la consola."""
+        c = self.corrida
+        completar(c.resultado, ejecucion)
+        final = ejecucion.texto.rpartition('\n[')[2]
+        etiqueta = 'fin_error' if ejecucion.fallo else 'tenue' if ejecucion.detenida else 'fin_ok'
+        s = self.salida
+        s.insert('end', '\n')
+        s.insert('end', '[' + final, etiqueta)
+        s.see('end')
+        self._en_marcha(None)
+        self._mostrar_estado(c.resultado, time.perf_counter() - c.inicio)
+
+    # ============================================================ consola
+    def _consola_teclas(self) -> None:
+        """La consola como la de Dev C++: lo impreso no se toca; solo se escribe al
+        final, después de la marca 'entrada', y Enter envía la línea al programa."""
+        s = self.salida
+        s.mark_set('entrada', 'end-1c')
+        s.mark_gravity('entrada', 'left')
+        s.bind('<Key>', self._consola_tecla)
+        s.bind('<Return>', lambda e: (self.enviar_linea(), 'break')[1])
+        s.bind('<KP_Enter>', lambda e: (self.enviar_linea(), 'break')[1])
+        for tecla in ('<Control-z>', '<Control-Z>', '<Control-d>', '<Control-D>'):
+            s.bind(tecla, lambda e: (self.fin_de_entrada(), 'break')[1])
+        for evento in ('<<Paste>>', '<<Cut>>', '<<Clear>>'):
+            s.bind(evento, self._consola_pegar_o_cortar)
+        s.bind('<Button-1>', lambda e: s.focus_set())
+
+    def _consola_editable_desde(self, indice: str) -> bool:
+        return self.salida.compare(indice, '>=', 'entrada')
+
+    def _consola_tecla(self, e) -> Optional[str]:
+        s = self.salida
+        navegar = e.keysym in ('Left', 'Right', 'Up', 'Down', 'Home', 'End', 'Prior', 'Next',
+                               'Shift_L', 'Shift_R', 'Control_L', 'Control_R', 'Alt_L', 'Alt_R')
+        control = bool(e.state & 0x4)
+        if navegar or (control and e.keysym.lower() in ('c', 'a')):
+            return None                      # moverse, seleccionar y copiar siempre se puede
+        if not self.corrida:
+            return 'break'                   # sin programa en marcha la consola es de solo lectura
+        rango = s.tag_ranges('sel')
+        if e.keysym == 'BackSpace':
+            if rango:
+                return None if self._consola_editable_desde(rango[0]) else 'break'
+            return None if s.compare('insert', '>', 'entrada') else 'break'
+        if e.keysym == 'Delete':
+            if rango:
+                return None if self._consola_editable_desde(rango[0]) else 'break'
+            return None if self._consola_editable_desde('insert') else 'break'
+        if control:
+            return None
+        if e.char and e.char.isprintable():
+            if rango and not self._consola_editable_desde(rango[0]):
+                s.tag_remove('sel', '1.0', 'end')
+            if not self._consola_editable_desde('insert'):
+                s.mark_set('insert', 'end-1c')
+            s.insert('insert', e.char, 'tecleado')
+            s.see('insert')
+            return 'break'
+        return None
+
+    def _consola_pegar_o_cortar(self, e) -> Optional[str]:
+        s = self.salida
+        if not self.corrida:
+            return 'break'
+        rango = s.tag_ranges('sel')
+        if rango and not self._consola_editable_desde(rango[0]):
+            s.tag_remove('sel', '1.0', 'end')
+        if not self._consola_editable_desde('insert'):
+            s.mark_set('insert', 'end-1c')
+        return None
+
+    def _consola_texto_pendiente(self) -> str:
+        """Lo que el usuario escribió y todavía no envió con Enter."""
+        return self.salida.get('entrada', 'end-1c')
+
+    def enviar_linea(self, texto: Optional[str] = None) -> None:
+        """Enter en la consola: manda la línea escrita al programa (como el teclado en
+        Dev C++). `texto` permite escribirla desde el código (lo usan las pruebas)."""
+        c = self.corrida
+        if not c:
             return
-        completar(self.resultado, ejecucion)
-        self._mostrar_salida()
-        self._mostrar_estado(time.perf_counter() - inicio)
+        s = self.salida
+        if texto is not None:
+            s.insert('end-1c', texto, 'tecleado')
+        self._volcar_salida()                # lo que el programa imprimió antes va antes de la línea
+        linea = self._consola_texto_pendiente().split('\n')[0]
+        s.delete('entrada', 'end-1c')
+        s.insert('entrada', linea + '\n', 'tecleado')
+        s.mark_set('entrada', 'end-1c')
+        s.mark_set('insert', 'end-1c')
+        s.see('end')
+        estaba_esperando = c.vm.esperando_entrada
+        c.vm.escribir_entrada(linea)
+        c.mostrados = len(c.vm.salida)       # el eco ya está en pantalla
+        if estaba_esperando:
+            self.estado.configure(text='▶ Ejecutando…', fg=COLOR_TENUE)
+            self._ejecutar_tanda(c.numero)
+
+    def fin_de_entrada(self) -> None:
+        """Ctrl+Z: fin de la entrada. El scanf que espera devolverá -1 (EOF)."""
+        c = self.corrida
+        if not c:
+            return
+        if self._consola_texto_pendiente().strip():
+            self.enviar_linea()
+            if not self.corrida:
+                return
+        s = self.salida
+        self._volcar_salida()
+        s.delete('entrada', 'end-1c')
+        s.insert('entrada', '^Z\n', 'tecleado')
+        s.mark_set('entrada', 'end-1c')
+        estaba_esperando = c.vm.esperando_entrada
+        c.vm.cerrar_entrada()
+        c.mostrados = len(c.vm.salida)
+        if estaba_esperando:
+            self._ejecutar_tanda(c.numero)
+
+    def _volcar_salida(self) -> None:
+        """Agrega a la consola lo nuevo que imprimió el programa, antes de lo que el
+        usuario esté escribiendo (como en una terminal)."""
+        c = self.corrida
+        if not c:
+            return
+        nuevos = c.vm.salida[c.mostrados:]
+        if not nuevos:
+            return
+        c.mostrados = len(c.vm.salida)
+        texto = ''.join(nuevos)
+        s = self.salida
+        donde = s.index('entrada')
+        s.insert(donde, texto)
+        s.mark_set('entrada', f'{donde}+{len(texto)}c')
+        s.see('end')
+
+    def _consola_limpiar(self) -> None:
+        s = self.salida
+        s.configure(state='normal')
+        s.delete('1.0', 'end')
+        s.mark_set('entrada', '1.0')
+        s.mark_set('insert', '1.0')
+
+    def _consola_mensaje(self, texto: str) -> None:
+        s = self.salida
+        s.configure(state='normal')
+        s.delete('1.0', 'end')
+        s.insert('end', texto, 'tenue')
+        s.mark_set('entrada', 'end-1c')
+        s.configure(state='normal' if self.corrida else 'disabled')
+
+    def _consola_ayuda(self) -> None:
+        if self.resultado and self.resultado.errores:
+            self._consola_sin_ejecutar()
+        else:
+            self._consola_mensaje('Pulsa ▶ Ejecutar (F5) para correr el programa.\n'
+                                  'Cuando pida datos, escríbelos aquí y pulsa Enter, como en Dev C++.')
+
+    def _consola_sin_ejecutar(self) -> None:
+        self._consola_mensaje(gatitos.GATO_DORMIDO + '\n'
+                              'El programa no se ejecutó porque tiene errores de compilación.\n'
+                              'Revisa el panel de Problemas (clic en un error para ir a su línea).')
 
     # ============================================================== vistas
     def _marcar_problemas_en_editor(self, fuente: str) -> None:
@@ -654,26 +889,6 @@ class App:
             partes.append(f'{r.avisos} aviso' + ('s' if r.avisos > 1 else ''))
         self.titulo_problemas.configure(text='Problemas' + (f" — {', '.join(partes)}" if partes else ''))
 
-    def _mostrar_salida(self, ejecutando: bool = False) -> None:
-        r = self.resultado
-        s = self.salida
-        s.configure(state='normal')
-        s.delete('1.0', 'end')
-        texto = r.archivos.get('salida.txt')
-        if ejecutando:
-            s.insert('end', 'Ejecutando…', 'tenue')
-        elif texto is None:
-            s.insert('end', gatitos.GATO_DORMIDO + '\n'
-                            'El programa no se ejecutó porque tiene errores de compilación.\n'
-                            'Revisa el panel de Problemas (clic en un error para ir a su línea).', 'tenue')
-        else:
-            cuerpo, _, final = texto.rpartition('\n[')
-            s.insert('end', cuerpo + '\n')
-            etiqueta = 'fin_error' if r.error_ejecucion else 'fin_ok'
-            s.insert('end', '[' + final, etiqueta)
-        s.configure(state='disabled')
-        s.see('end')
-
     def _mostrar_fases(self) -> None:
         archivos = self.resultado.archivos
         for archivo, visor in self.visores.items():
@@ -682,8 +897,18 @@ class App:
             else:
                 poner_texto(visor, '(Esta fase no se ejecutó: una fase anterior encontró errores.)')
 
-    def _mostrar_estado(self, segundos: float) -> None:
+    def _mostrar_estado_compilacion(self) -> None:
+        """La barra de estado tras compilar sin ejecutar."""
         r = self.resultado
+        if r.errores:
+            self._mostrar_estado(r, 0)
+            return
+        avisos = f" · {r.avisos} aviso{'s' if r.avisos > 1 else ''}" if r.avisos else ''
+        self.estado.configure(text=f'✓ Compila sin errores{avisos} · pulsa ▶ Ejecutar (F5)', fg=COLOR_OK)
+        self.mascota.animo('normal')
+
+    def _mostrar_estado(self, r: Resultado, segundos: float) -> None:
+        """La barra de estado tras una ejecución (o un intento de ejecutar con errores)."""
         if r.errores:
             self.estado.configure(text=f"✗ No compila: {r.errores} error{'es' if r.errores > 1 else ''}",
                                   fg=COLOR_ERROR)
@@ -691,6 +916,11 @@ class App:
         elif r.error_ejecucion:
             self.estado.configure(text='⚠ Compiló, pero falló al ejecutarse', fg=COLOR_AVISO)
             self.mascota.animo('sorprendido')
+        elif r.detenida:
+            duracion = f'{segundos * 1000:.0f} ms' if segundos < 1 else f'{segundos:.1f} s'
+            self.estado.configure(text=f'■ Detenido por ti a los {duracion}  (▶ Ejecutar o F5 para volver a '
+                                       f'encenderlo)', fg=COLOR_TENUE)
+            self.mascota.animo('durmiendo')
         else:
             avisos = f" · {r.avisos} aviso{'s' if r.avisos > 1 else ''}" if r.avisos else ''
             duracion = f'{segundos * 1000:.0f} ms' if segundos < 1 else f'{segundos:.1f} s'
@@ -704,7 +934,10 @@ class App:
         sel = self.tabla.selection()
         if not sel or sel[0] == 'ok':
             return
-        d = self.resultado.diagnosticos[int(sel[0])]
+        self._ir_a(self.resultado.diagnosticos[int(sel[0])])
+
+    def _ir_a(self, d) -> None:
+        """Selecciona en el editor el trozo de código del diagnóstico d."""
         inicio = f'{d.linea}.{max(d.columna - 1, 0)}'
         self.editor.focus_set()
         self.editor.tag_remove('sel', '1.0', 'end')
@@ -712,6 +945,20 @@ class App:
         self.editor.mark_set('insert', inicio)
         self.editor.see(inicio)
         self._cursor_movido()
+
+    def ver_detalle(self, linea: int) -> None:
+        """Abre la ventana con el detalle completo de los problemas de esa línea."""
+        self.detalle.mostrar(self.anotaciones.en_linea(linea), self.fuente_compilada, self.fuente, self._ir_a)
+
+    def _detalle_de_la_tabla(self, ev=None) -> str:
+        sel = self.tabla.selection()
+        if sel and sel[0] != 'ok':
+            self.ver_detalle(self.resultado.diagnosticos[int(sel[0])].linea)
+        return 'break'
+
+    def _detalle_en_el_cursor(self, ev=None) -> str:
+        self.ver_detalle(int(self.editor.index('insert').split('.')[0]))
+        return 'break'
 
 
 def activar_dpi_en_windows() -> None:

@@ -10,4 +10,6 @@ Interfaz grafica:
 Modo consola (sin interfaz; genera los archivos en una carpeta):
     python compilador_c.py ejemplos/01_fibonacci.c -o salida
 
-En la interfaz: F5 compila y ejecuta; "Exportar archivos..." guarda todos los archivos generados.
+En la interfaz: mientras escribes solo compila (marca los errores); F5 ejecuta el programa en la
+consola, donde se escriben los datos que pide scanf (Enter los envia, Ctrl+Z termina la entrada).
+Shift+F5 o el boton "Detener" lo apagan. "Exportar fases..." guarda todos los archivos generados.

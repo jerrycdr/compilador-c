@@ -31,15 +31,16 @@ PELAJES = {
 ANIMOS = ('normal', 'feliz', 'triste', 'sorprendido', 'pensando', 'durmiendo', 'parpadeo')
 
 CONSEJOS = (
-    'Miau: con F5 se vuelve a compilar y ejecutar al instante.',
+    'Miau: mientras escribes solo compilo; con F5 ejecuto el programa.',
     'Miau: Ctrl + rueda del ratón agranda la letra (ideal para el proyector).',
     'Miau: haz clic en un problema y te llevo a su línea.',
-    'Miau: los datos que lee scanf se escriben en el cuadro Entrada.',
+    'Miau: cuando el programa pida datos, escríbelos en la consola y pulsa Enter.',
     'Miau: en la pestaña 5 · Optimizado se ve cómo 2 * 3 se convierte en 6.',
-    'Miau: si un programa no termina, edita el código y lo detengo yo.',
-    'Miau: pon el cursor sobre un subrayado y te digo qué le pasa.',
+    'Miau: si un programa no termina, pulsa ■ Detener (o Shift+F5) y lo apago yo.',
+    'Miau: pon el ratón sobre un subrayado y te digo qué le pasa.',
+    'Miau: pulsa «ver más» junto a un error (o Alt+Enter) y te lo explico completo.',
     'Miau: ¿bucle infinito? A los 10 millones de pasos lo paro.',
-    'Miau: los ejemplos que usan scanf traen su entrada lista.',
+    'Miau: Ctrl+Z en la consola le dice a scanf que ya no hay más datos.',
     'Miau: Ctrl+S guarda, Ctrl+O abre y Ctrl+N empieza un programa nuevo.',
 )
 

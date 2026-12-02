@@ -20,6 +20,7 @@ int main() {
   int datos[100];
   int n = 0;
   int x;
+  printf("Escribe numeros separados por espacios (Ctrl+Z para terminar):\n");
   while (scanf("%d", &x) == 1) {
     if (n == 100) {
       printf("solo caben 100 números; el resto se ignora\n");

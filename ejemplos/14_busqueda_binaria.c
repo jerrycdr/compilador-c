@@ -21,6 +21,7 @@ int buscar(int x) {
 
 int main() {
   int x;
+  printf("Escribe numeros para buscarlos (Ctrl+Z para terminar):\n");
   while (scanf("%d", &x) == 1) {
     int pos = buscar(x);
     if (pos < 0) printf("%d no está en la lista\n", x);

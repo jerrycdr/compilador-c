@@ -37,6 +37,7 @@ class Resultado:
     archivos: Dict[str, str]             # nombre -> contenido, en el orden de ARCHIVOS
     diagnosticos: List[Diagnostico]
     error_ejecucion: bool = False
+    detenida: bool = False               # el usuario detuvo la ejecución antes de que terminara
 
     @property
     def errores(self) -> int:
@@ -73,10 +74,12 @@ def _ordenar(archivos: Dict[str, str]) -> Dict[str, str]:
     return {a.nombre: archivos[a.nombre] for a in ARCHIVOS if a.nombre in archivos}
 
 
-def preparar(fuente: str, entrada: str = '') -> Tuple[Resultado, Optional[maquina.MaquinaVirtual]]:
+def preparar(fuente: str, entrada: str = '',
+             interactiva: bool = False) -> Tuple[Resultado, Optional[maquina.MaquinaVirtual]]:
     """Ejecuta las fases 1 a 7 y devuelve el resultado junto con la máquina virtual lista
     para ejecutar el programa (None si hubo errores). Cada fase se ejecuta solo si las
-    anteriores no dieron errores. Lo que lea scanf sale de `entrada`."""
+    anteriores no dieron errores. Lo que lea scanf sale de `entrada`; con `interactiva`
+    la entrada queda abierta y la máquina espera a que el usuario escriba en la consola."""
     diag = Diagnosticos()
     archivos: Dict[str, str] = {}
     vm = None
@@ -102,7 +105,7 @@ def preparar(fuente: str, entrada: str = '') -> Tuple[Resultado, Optional[maquin
             else:
                 archivos['programa.asm'] = ens.texto
                 archivos['programa.bin'] = ens.hexdump
-                vm = maquina.MaquinaVirtual(ens, entrada)
+                vm = maquina.MaquinaVirtual(ens, entrada, interactiva=interactiva)
 
     archivos['errores.log'] = registro_errores(diag)
     return Resultado(_ordenar(archivos), list(diag.lista)), vm
@@ -113,6 +116,7 @@ def completar(resultado: Resultado, ejecucion: maquina.Ejecucion) -> None:
     resultado.archivos['salida.txt'] = ejecucion.texto
     resultado.archivos = _ordenar(resultado.archivos)
     resultado.error_ejecucion = ejecucion.fallo
+    resultado.detenida = ejecucion.detenida
 
 
 def compilar(fuente: str, entrada: str = '') -> Resultado:

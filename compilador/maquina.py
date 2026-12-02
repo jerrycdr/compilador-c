@@ -37,6 +37,7 @@ class Ejecucion:
     codigo_salida: Optional[int] = None
     error: Optional[str] = None
     error_interno: bool = False       # fallo de la propia máquina virtual
+    detenida: bool = False            # la detuvo el usuario antes de que terminara
 
     @property
     def fallo(self) -> bool:
@@ -44,6 +45,8 @@ class Ejecucion:
 
     @property
     def texto(self) -> str:
+        if self.detenida:
+            return f'{self.salida}\n[ejecución detenida por el usuario]'
         if self.error is None:
             return f'{self.salida}\n[proceso terminado con código {self.codigo_salida}]'
         tipo = 'error interno de la máquina virtual' if self.error_interno else 'error en ejecución'
@@ -63,11 +66,25 @@ def formatear_printf(formato: str, args: List[int]) -> str:
 
 
 class Entrada:
-    """La entrada estándar del programa (lo que leerá scanf)."""
+    """La entrada estándar del programa (lo que leerá scanf).
 
-    def __init__(self, texto: str):
+    Puede estar `cerrada` (todo el texto se conoce de antemano: modo consola y
+    pruebas) o abierta, como el teclado de una terminal: la interfaz va
+    agregando líneas a medida que el usuario las escribe, y scanf espera
+    cuando necesita más de lo que hay.
+    """
+
+    def __init__(self, texto: str, cerrada: bool = True):
         self.texto = texto
         self.pos = 0
+        self.cerrada = cerrada
+
+    def agregar(self, texto: str) -> None:
+        self.texto += texto
+
+    def cerrar(self) -> None:
+        """Fin de la entrada (Ctrl+Z en la consola): scanf devolverá -1 al llegar aquí."""
+        self.cerrada = True
 
     def saltar_espacios(self) -> None:
         while self.pos < len(self.texto) and self.texto[self.pos].isspace():
@@ -76,12 +93,25 @@ class Entrada:
     def agotada(self) -> bool:
         return self.pos >= len(self.texto)
 
-    def scanf(self, formato: str, actuales: List[int]) -> Tuple[List[int], int]:
+    def scanf(self, formato: str, actuales: List[int]) -> Optional[Tuple[List[int], int]]:
         """Lee según `formato`. Devuelve los valores (los que no se pudieron leer
         conservan su valor actual) y cuántos se leyeron: -1 (EOF) si la entrada
-        se acabó antes de leer el primero, como en C."""
+        se acabó antes de leer el primero, como en C.
+
+        Si la entrada sigue abierta y hacen falta más datos, devuelve None sin
+        consumir nada: el programa debe esperar a que el usuario escriba otra
+        línea y volver a intentarlo (así es como scanf "se detiene" en Dev C++)."""
+        inicio = self.pos
         valores, leidos, sin_entrada = list(actuales), 0, False
         i = 0
+
+        espera = False                   # se cortó porque faltan datos (no por un error de formato)
+
+        def faltan_datos() -> bool:
+            nonlocal espera
+            espera = self.agotada() and not self.cerrada
+            return espera
+
         while i < len(formato):
             ch = formato[i]
             if ch == '%' and i + 1 < len(formato) and formato[i + 1] in 'dc':
@@ -89,6 +119,8 @@ class Entrada:
                 i += 2
                 if conversion == 'd':
                     self.saltar_espacios()
+                    if faltan_datos():
+                        break
                     m = RX_ENTERO.match(self.texto, self.pos)
                     if not m:
                         sin_entrada = self.agotada()
@@ -96,6 +128,8 @@ class Entrada:
                     valores[leidos] = entero32(int(m.group()))
                     self.pos = m.end()
                 else:                          # %c lee un carácter cualquiera, incluso un espacio
+                    if faltan_datos():
+                        break
                     if self.agotada():
                         sin_entrada = True
                         break
@@ -103,15 +137,22 @@ class Entrada:
                     self.pos += 1
                 leidos += 1
             elif ch.isspace():                 # un espacio en el formato salta todos los espacios
-                self.saltar_espacios()
+                self.saltar_espacios()         # (y, como en C, espera hasta ver algo que no lo sea)
+                if faltan_datos():
+                    break
                 i += 1
             else:                              # cualquier otro carácter debe coincidir literalmente
                 literal, avance = ('%', 2) if formato.startswith('%%', i) else (ch, 1)
+                if faltan_datos():
+                    break
                 if self.agotada() or self.texto[self.pos] != literal:
                     sin_entrada = self.agotada()
                     break
                 self.pos += 1
                 i += avance
+        if espera:
+            self.pos = inicio
+            return None
         return valores, (-1 if leidos == 0 and sin_entrada else leidos)
 
 
@@ -131,9 +172,14 @@ class MaquinaVirtual:
     Ejecutar por tandas permite que la interfaz gráfica intercale la ejecución
     con sus propios eventos, sin hilos, y que la detenga simplemente dejando
     de llamar a `avanzar`.
+
+    Con `interactiva=True` la entrada empieza vacía y abierta, como el teclado de
+    una consola: cuando scanf necesita datos, la máquina se pausa
+    (`esperando_entrada`) hasta que llegan con `escribir_entrada`.
     """
 
-    def __init__(self, programa: Ensamblado, entrada: str = '', limite_pasos: int = LIMITE_PASOS):
+    def __init__(self, programa: Ensamblado, entrada: str = '', limite_pasos: int = LIMITE_PASOS,
+                 interactiva: bool = False):
         self.programa = programa
         self.limite_pasos = limite_pasos
         self.pasos = 0
@@ -143,9 +189,24 @@ class MaquinaVirtual:
         self.globales = [0] * programa.n_globales
         self.locales: List[int] = []
         self.memoria: List[int] = []
-        self.stdin = Entrada(entrada)
+        self.stdin = Entrada(entrada, cerrada=not interactiva)
         self.salida: List[str] = []
         self.resultado: Optional[Ejecucion] = None
+        self.esperando_entrada = False   # scanf está detenido esperando que el usuario escriba
+
+    def escribir_entrada(self, linea: str) -> None:
+        """El usuario escribió una línea y pulsó Enter. Como en una terminal, lo
+        tecleado también queda en la salida (el eco), así la transcripción se lee igual
+        que en la consola de Dev C++."""
+        self.stdin.agregar(linea + '\n')
+        self.salida.append(linea + '\n')
+        self.esperando_entrada = False
+
+    def cerrar_entrada(self) -> None:
+        """Fin de la entrada (Ctrl+Z): el scanf que espera devolverá -1."""
+        self.stdin.cerrar()
+        self.salida.append('^Z\n')
+        self.esperando_entrada = False
 
     def ejecutar(self) -> Ejecucion:
         """Ejecuta hasta que el programa termine (o se pase del límite de pasos)."""
@@ -153,9 +214,17 @@ class MaquinaVirtual:
             self.avanzar(1 << 20)
         return self.resultado
 
+    def detener(self) -> Ejecucion:
+        """Termina la ejecución ahora, conservando lo que el programa ya imprimió."""
+        if self.resultado is None:
+            self.resultado = Ejecucion(''.join(self.salida), detenida=True)
+        return self.resultado
+
     def avanzar(self, max_pasos: int) -> Optional[Ejecucion]:
         if self.resultado is not None:
             return self.resultado
+        if self.esperando_entrada:
+            return None                      # sigue en scanf: no hay nada que hacer hasta que lleguen datos
         try:
             terminado = self._correr(min(max_pasos, self.limite_pasos - self.pasos))
             if terminado:
@@ -267,7 +336,14 @@ class MaquinaVirtual:
                 elif op == SCANF:
                     i, k = b[pc], b[pc + 1]
                     pc += 2
-                    valores, leidos = self.stdin.scanf(cadenas[i], sacar_args(k))
+                    args = sacar_args(k)
+                    leido = self.stdin.scanf(cadenas[i], args)
+                    if leido is None:            # faltan datos: se repetirá esta instrucción cuando lleguen
+                        pila.extend(args)
+                        pc -= 3
+                        self.esperando_entrada = True
+                        return False
+                    valores, leidos = leido
                     pila.extend(valores)
                     push(leidos)
                 elif op == HALT:

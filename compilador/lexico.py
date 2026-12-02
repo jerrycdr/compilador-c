@@ -8,7 +8,7 @@ from .comun import PALABRAS_RESERVADAS, Diagnosticos, Token
 
 FASE = 'léxico'
 
-OPERADORES_DOBLES = ('==', '!=', '<=', '>=', '&&', '||', '++', '--', '+=', '-=', '*=', '/=')
+OPERADORES_DOBLES = ('==', '!=', '<=', '>=', '&&', '||', '++', '--', '+=', '-=', '*=', '/=', '%=')
 OPERADORES_SIMPLES = '-+*/%<>=!(){};,[]&'
 
 RX_COMENTARIO = re.compile(r'//.*|/\*[\s\S]*?\*/')

@@ -185,6 +185,11 @@ class TestSemanticaC(unittest.TestCase):
                           r'printf("%d %d\n", s, i); return 0;}')
         self.assertEqual(out, '6 3\n')
 
+    def test_asignacion_con_modulo(self):
+        out, _ = ejecutar(r'int main(){int x=17; int n=-7; int a[2]={10,9}; x %= 5; n %= 3; a[1] %= 4; '
+                          r'printf("%d %d %d\n", x, n, a[1]); return 0;}')
+        self.assertEqual(out, '2 -1 1\n')
+
     def test_variable_con_guion_bajo_no_es_temporal(self):
         out, _ = ejecutar(r'int main(){int b=3; int c=4; int _a; int x; _a=b+c; x=_a; '
                           r'printf("%d %d\n",x,_a); return 0;}')

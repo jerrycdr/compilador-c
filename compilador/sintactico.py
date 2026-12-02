@@ -28,7 +28,7 @@ FASE = 'sintáctico'
 
 # de menor a mayor precedencia
 NIVELES = (('||',), ('&&',), ('==', '!='), ('<', '>', '<=', '>='), ('+', '-'), ('*', '/', '%'))
-OPS_ASIGNACION = ('=', '+=', '-=', '*=', '/=')
+OPS_ASIGNACION = ('=', '+=', '-=', '*=', '/=', '%=')
 INICIO_SENTENCIA = TIPOS + ('if', 'while', 'for', 'return', 'break', 'continue')
 
 

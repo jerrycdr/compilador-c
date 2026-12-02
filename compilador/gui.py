@@ -37,6 +37,22 @@ COLORES = {'k': '#a626a4', 's': '#3a8a2e', 'n': '#b45309', 'c': '#8a8f98', 'f': 
            't': '#0e7490', 'p': '#7c3aed'}
 CONSOLA_FONDO, CONSOLA_TEXTO = '#1e1f22', '#e6e6e6'
 
+# Tema rosa "cristal": fondos casi blancos con un toque rosado y botones pastel
+# con un brillo claro arriba y un borde más intenso, para combinar con los gatitos.
+ROSA_FONDO = '#fff5f8'          # ventana y paneles
+ROSA_BARRA = '#fde8ef'          # barra de herramientas, encabezados, pestañas
+ROSA_BOTON = '#fbd3e0'
+ROSA_BOTON_HOVER = '#fde4ec'    # al pasar el ratón: más claro, como si brillara
+ROSA_BOTON_PULSADO = '#f7bcd0'
+ROSA_BRILLO = '#fff3f7'         # reflejo de arriba e izquierda del botón
+ROSA_SOMBRA = '#f3b3c8'         # sombra de abajo y derecha del botón
+ROSA_BORDE = '#ec9ab5'
+ROSA_FUERTE = '#f59abb'         # botón Ejecutar
+ROSA_FUERTE_HOVER = '#f8b2cb'
+ROSA_FUERTE_PULSADO = '#ee86ab'
+ROSA_SELECCION = '#f9cfe0'
+ROSA_TEXTO = '#5a2a3c'          # ciruela oscuro: se lee bien sobre el rosa
+
 # ------------------------------------------------------------- resaltado
 _PALABRAS = '|'.join(PALABRAS_RESERVADAS)
 _INSTRUCCIONES_TAC = 'ifFalse|if|goto|param|call|return|printf|scanf|alloc|global'
@@ -175,27 +191,79 @@ class App:
     # ======================================================== construcción
     def _estilos(self) -> None:
         estilo = ttk.Style(self.root)
-        estilo.configure('Ejecutar.TButton', font=self.fuente_negrita)
+        estilo.theme_use('clam')        # 'vista' (Windows) y 'aqua' (macOS) ignoran los colores de los botones
+        self.root.configure(background=ROSA_FONDO)
+
+        # base de todos los widgets
+        estilo.configure('.', background=ROSA_FONDO, foreground=ROSA_TEXTO, bordercolor=ROSA_BORDE,
+                         lightcolor=ROSA_BRILLO, darkcolor=ROSA_SOMBRA, troughcolor=ROSA_FONDO,
+                         focuscolor=ROSA_BORDE, selectbackground=ROSA_SELECCION, selectforeground=ROSA_TEXTO,
+                         fieldbackground='#ffffff')
         estilo.configure('Titulo.TLabel', font=self.fuente_negrita)
         estilo.configure('Tenue.TLabel', foreground=COLOR_TENUE)
+        estilo.configure('TSeparator', background=ROSA_BORDE)
+
+        # botones de cristal rosa
+        estilo.configure('TButton', background=ROSA_BOTON, padding=(10, 4), relief='raised', borderwidth=1)
+        estilo.map('TButton',
+                   background=[('pressed', ROSA_BOTON_PULSADO), ('active', ROSA_BOTON_HOVER)],
+                   lightcolor=[('pressed', ROSA_SOMBRA)],
+                   darkcolor=[('pressed', ROSA_BRILLO)])
+        estilo.configure('Ejecutar.TButton', font=self.fuente_negrita, background=ROSA_FUERTE)
+        estilo.map('Ejecutar.TButton',
+                   background=[('pressed', ROSA_FUERTE_PULSADO), ('active', ROSA_FUERTE_HOVER)])
+
+        # barra de herramientas con un rosa un poco más marcado
+        estilo.configure('Barra.TFrame', background=ROSA_BARRA)
+        estilo.configure('Barra.TLabel', background=ROSA_BARRA)
+        estilo.configure('BarraTenue.TLabel', background=ROSA_BARRA, foreground=COLOR_TENUE)
+
+        # pestañas: la elegida se ve blanca, las otras rosadas
+        estilo.configure('TNotebook', background=ROSA_FONDO, borderwidth=0)
+        estilo.configure('TNotebook.Tab', background=ROSA_BARRA, padding=(4, 3))
+        estilo.map('TNotebook.Tab',
+                   background=[('selected', '#ffffff'), ('active', ROSA_BOTON_HOVER)],
+                   lightcolor=[('selected', '#ffffff')])
+
+        # tabla de problemas, combo y barras de desplazamiento
+        estilo.configure('Treeview', background='#ffffff', fieldbackground='#ffffff')
+        estilo.configure('Treeview.Heading', background=ROSA_BARRA, relief='flat')
+        estilo.map('Treeview.Heading', background=[('active', ROSA_BOTON_HOVER)])
+        estilo.map('Treeview', background=[('selected', ROSA_SELECCION)],
+                   foreground=[('selected', ROSA_TEXTO)])
+        estilo.configure('TCombobox', background=ROSA_BOTON, arrowcolor=ROSA_TEXTO)
+        estilo.map('TCombobox', fieldbackground=[('readonly', '#ffffff')],
+                   background=[('active', ROSA_BOTON_HOVER)],
+                   selectbackground=[('readonly', '#ffffff')], selectforeground=[('readonly', ROSA_TEXTO)])
+        self.root.option_add('*TCombobox*Listbox.background', '#ffffff')
+        self.root.option_add('*TCombobox*Listbox.foreground', ROSA_TEXTO)
+        self.root.option_add('*TCombobox*Listbox.selectBackground', ROSA_SELECCION)
+        self.root.option_add('*TCombobox*Listbox.selectForeground', ROSA_TEXTO)
+        estilo.configure('TScrollbar', background=ROSA_BOTON, troughcolor=ROSA_FONDO, arrowcolor=ROSA_TEXTO,
+                         bordercolor=ROSA_BARRA)
+        estilo.map('TScrollbar', background=[('active', ROSA_BOTON_HOVER)])
 
     def _barra_herramientas(self) -> None:
-        barra = ttk.Frame(self.root, padding=(8, 6))
+        barra = ttk.Frame(self.root, padding=(8, 6), style='Barra.TFrame')
         barra.pack(side='top', fill='x')
         for texto, comando in (('Nuevo', self.nuevo), ('Abrir…', self.abrir), ('Guardar', self.guardar)):
             ttk.Button(barra, text=texto, command=comando).pack(side='left', padx=(0, 4))
         ttk.Separator(barra, orient='vertical').pack(side='left', fill='y', padx=8)
-        ttk.Label(barra, text='Ejemplos:').pack(side='left', padx=(0, 4))
+        ttk.Label(barra, text='Ejemplos:', style='Barra.TLabel').pack(side='left', padx=(0, 4))
         self.combo = ttk.Combobox(barra, state='readonly', width=30, values=[n for n, _, _ in self.ejemplos])
         self.combo.pack(side='left')
         self.combo.bind('<<ComboboxSelected>>', self.cargar_ejemplo)
         ttk.Separator(barra, orient='vertical').pack(side='left', fill='y', padx=8)
-        ttk.Button(barra, text='▶  Ejecutar  (F5)', style='Ejecutar.TButton',
+        # ancho explícito: así el texto completo cabe aunque cambie el DPI o la fuente
+        texto_ejecutar, texto_exportar = '▶  Ejecutar  (F5)', 'Exportar fases…'
+        ttk.Button(barra, text=texto_ejecutar, style='Ejecutar.TButton', width=len(texto_ejecutar) + 2,
                    command=self.compilar).pack(side='left')
-        ttk.Button(barra, text='Exportar fases…', command=self.exportar).pack(side='left', padx=4)
+        ttk.Button(barra, text=texto_exportar, width=len(texto_exportar) + 2,
+                   command=self.exportar).pack(side='left', padx=4)
         ttk.Button(barra, text='A+', width=3, command=lambda: self.zoom(+1)).pack(side='right')
         ttk.Button(barra, text='A−', width=3, command=lambda: self.zoom(-1)).pack(side='right', padx=4)
-        ttk.Label(barra, text='Letra:', style='Tenue.TLabel').pack(side='right')
+        ttk.Label(barra, text='Letra:', style='BarraTenue.TLabel').pack(side='right')
+        ttk.Separator(self.root, orient='horizontal').pack(side='top', fill='x', pady=(0, 6))
 
     def _barra_estado(self) -> None:
         barra = ttk.Frame(self.root, padding=(8, 3))
@@ -205,7 +273,7 @@ class App:
         escala = self.root.winfo_fpixels('1i') / 96
         self.mascota = gatitos.Mascota(barra, fondo, escala, al_hacer_clic=self._mostrar_consejo)
         self.mascota.canvas.pack(side='left', padx=(0, 6))
-        self.estado = tk.Label(barra, text='', font=self.fuente_negrita, anchor='w')
+        self.estado = tk.Label(barra, text='', font=self.fuente_negrita, anchor='w', background=fondo)
         self.estado.pack(side='left')
         self.posicion = ttk.Label(barra, text='Ln 1, Col 1', style='Tenue.TLabel')
         self.posicion.pack(side='right')
@@ -214,9 +282,10 @@ class App:
 
     def _cuerpo(self) -> None:
         horizontal = tk.PanedWindow(self.root, orient='horizontal', sashwidth=6, borderwidth=0,
-                                    sashrelief='flat')
+                                    sashrelief='flat', background=ROSA_FONDO)
         horizontal.pack(fill='both', expand=True, padx=8, pady=(0, 4))
-        izquierda = tk.PanedWindow(horizontal, orient='vertical', sashwidth=6, borderwidth=0, sashrelief='flat')
+        izquierda = tk.PanedWindow(horizontal, orient='vertical', sashwidth=6, borderwidth=0, sashrelief='flat',
+                                   background=ROSA_FONDO)
         horizontal.add(izquierda, minsize=380, stretch='always')
         izquierda.add(self._editor(izquierda), minsize=200, stretch='always')
         izquierda.add(self._problemas(izquierda), minsize=110, height=170, stretch='never')
@@ -231,12 +300,12 @@ class App:
         caja = ttk.Frame(marco, borderwidth=1, relief='solid')
         caja.pack(fill='both', expand=True)
         self.numeros = tk.Text(caja, width=4, padx=6, takefocus=0, borderwidth=0, highlightthickness=0,
-                               background='#f3f4f6', foreground='#9ca3af', state='disabled', font=self.fuente,
+                               background='#fdf0f4', foreground='#c79aab', state='disabled', font=self.fuente,
                                wrap='none', cursor='arrow')
         self.editor = tk.Text(caja, undo=True, maxundo=-1, wrap='none', font=self.fuente, padx=8, pady=0,
                               borderwidth=0, highlightthickness=0, background='#ffffff', foreground='#1f2328',
-                              insertbackground='#1f2328', selectbackground='#cfe3ff',
-                              inactiveselectbackground='#e5eefc')
+                              insertbackground='#1f2328', selectbackground=ROSA_SELECCION,
+                              inactiveselectbackground='#fbe3ec')
         self.scroll_v = ttk.Scrollbar(caja, orient='vertical', command=self._yview)
         scroll_h = ttk.Scrollbar(caja, orient='horizontal', command=self.editor.xview)
         self.editor.configure(yscrollcommand=self._yset, xscrollcommand=scroll_h.set)
@@ -244,7 +313,7 @@ class App:
         self.scroll_v.pack(side='right', fill='y')
         self.numeros.pack(side='left', fill='y')
         self.editor.pack(side='left', fill='both', expand=True)
-        self.editor.tag_configure('linea_actual', background='#f5f8ff')
+        self.editor.tag_configure('linea_actual', background='#fff4f8')
         for tag, color in COLORES.items():
             self.editor.tag_configure(tag, foreground=color)
         self.editor.tag_configure('err', foreground=COLOR_ERROR, background='#fde7e7', underline=True)

@@ -6,7 +6,11 @@
 //   - una respuesta por línea: después de cada lectura se descarta el resto
 //     de la línea, y si se escribe algo que no es un número se avisa y se
 //     vuelve a preguntar (en C, ese texto se quedaría trabado en la entrada)
+//   - un número por línea: primero uno, luego el otro, y en la tercera
+//     línea sale el resultado con la operación completa
 //   - Ctrl+Z (fin de la entrada) termina el programa
+
+int numero = 0;   // el último número que leyó leer_numero()
 
 // Descarta lo que quede en la línea actual, hasta el Enter.
 // Devuelve 0 si la entrada se terminó.
@@ -14,6 +18,24 @@ int limpiar_linea() {
     char c = ' ';
     while (scanf("%c", &c) == 1) {
         if (c == '\n') return 1;
+    }
+    return 0;
+}
+
+// Pregunta un número en su propia línea y lo deja en `numero`.
+// Si lo escrito no es un número, avisa y vuelve a preguntar.
+// `cual` es 1 para el primer número y 2 para el segundo.
+// Devuelve 0 si la entrada se terminó.
+int leer_numero(int cual) {
+    int leidos;
+    while (1) {
+        if (cual == 1) printf("Primer numero:  ");
+        else printf("Segundo numero: ");
+        leidos = scanf("%d", &numero);
+        if (leidos == -1) return 0;
+        if (!limpiar_linea() && leidos == 0) return 0;
+        if (leidos == 1) return 1;
+        printf("Entrada no valida, escribe un numero.\n");
     }
     return 0;
 }
@@ -65,26 +87,22 @@ int main(void) {
             continue;
         }
 
-        printf("Ingresa dos numeros (ej. 8 2): ");
-        leidos = scanf("%d %d", &a, &b);
-        if (leidos == -1) break;
-        if (!limpiar_linea() && leidos < 2) break;
-        if (leidos < 2) {
-            printf("Entrada no valida, escribe dos numeros separados por un espacio.\n");
-            continue;
-        }
+        if (!leer_numero(1)) break;
+        a = numero;
+        if (!leer_numero(2)) break;
+        b = numero;
 
         if (opcion == 1) {
-            printf("Resultado: %d\n", a + b);
+            printf("Resultado: %d + %d = %d\n", a, b, a + b);
         } else if (opcion == 2) {
-            printf("Resultado: %d\n", a - b);
+            printf("Resultado: %d - %d = %d\n", a, b, a - b);
         } else if (opcion == 3) {
-            printf("Resultado: %d\n", a * b);
+            printf("Resultado: %d * %d = %d\n", a, b, a * b);
         } else {
             if (b == 0) {
                 printf("Error: no se puede dividir entre cero.\n");
             } else {
-                printf("Resultado: ");
+                printf("Resultado: %d / %d = ", a, b);
                 imprimir_division(a, b);
                 printf("\n");
             }

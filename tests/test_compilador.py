@@ -786,14 +786,14 @@ class TestInterfaz(unittest.TestCase):
         """Una respuesta por línea, recupera las entradas inválidas y Ctrl+Z la termina."""
         self.cargar('calcheiran.c')
         self.app.ejecutar()
-        for linea in ('1', '8 2', 'a', '4', '7 2'):
+        for linea in ('1', '8', '2', 'a', '4', '7', 'x', '2'):
             self.esperar_que_pida_datos()
             self.app.enviar_linea(linea)
         self.esperar_que_pida_datos()
         salida = self.consola()
-        self.assertIn('Elige una opcion: 1\nIngresa dos numeros (ej. 8 2): 8 2\nResultado: 10\n', salida)
+        self.assertIn('Elige una opcion: 1\nPrimer numero:  8\nSegundo numero: 2\nResultado: 8 + 2 = 10\n', salida)
         self.assertIn('Elige una opcion: a\nEntrada no valida', salida)
-        self.assertIn('Resultado: 3.50', salida)
+        self.assertIn('Segundo numero: x\nEntrada no valida, escribe un numero.\nSegundo numero: 2\nResultado: 7 / 2 = 3.50', salida)
         self.app.fin_de_entrada()                            # Ctrl+Z
         salida = self.esperar_ejecucion()
         self.assertIn('^Z\nHasta luego!', salida)
@@ -940,10 +940,29 @@ class TestEntradaInteractiva(unittest.TestCase):
     def test_calculadora_recupera_entradas_invalidas(self):
         salida, codigo = ejecutar(leer_ejemplo('calcheiran.c'), entrada_de_ejemplo('calcheiran.c'))
         self.assertEqual(codigo, 0)
-        for esperado in ('Resultado: 10', 'Resultado: -7', 'Resultado: 42', 'Resultado: 3.50',
-                         'Resultado: -0.33', 'no se puede dividir entre cero', 'Entrada no valida, escribe un numero',
-                         'Opcion no valida', 'escribe dos numeros', 'Hasta luego!'):
+        for esperado in ('Resultado: 8 + 2 = 10', 'Resultado: 3 - 10 = -7', 'Resultado: 6 * 7 = 42',
+                         'Resultado: 7 / 2 = 3.50', 'Resultado: -1 / 3 = -0.33', 'no se puede dividir entre cero',
+                         'Opcion no valida', 'Segundo numero: Entrada no valida, escribe un numero.\nSegundo numero: Resultado: 1 / 3',
+                         'Hasta luego!'):
             self.assertIn(esperado, salida)
+
+    def test_ordenamientos_piden_tamano_y_cada_dato(self):
+        casos = {
+            '19_ordenamiento_seleccion.c': ('datos[5] = ', 'Ordenado:  [-3, 0, 4, 4, 17, 29]'),
+            '20_ordenamiento_insercion.c': ('Tiene que ser entre 1 y 100', 'Entrada no valida',
+                                            'Ordenado:  [-2, 8, 10, 12, 15]'),
+            '21_quicksort.c': ('datos[6] = ', 'Ordenado:  [100, 71, 42, 33, 5, 5, -8]'),
+        }
+        for nombre, esperados in casos.items():
+            with self.subTest(nombre):
+                salida, codigo = ejecutar(leer_ejemplo(nombre), entrada_de_ejemplo(nombre))
+                self.assertEqual(codigo, 0)
+                for esperado in esperados:
+                    self.assertIn(esperado, salida)
+
+    def test_quicksort_ascendente(self):
+        salida, _ = ejecutar(leer_ejemplo('21_quicksort.c'), '4\n3\n-1\n9\n3\n1\n')
+        self.assertIn('Ordenado:  [-1, 3, 3, 9]', salida)
 
 
 class TestDetalle(unittest.TestCase):

@@ -946,6 +946,24 @@ class TestEntradaInteractiva(unittest.TestCase):
                          'Hasta luego!'):
             self.assertIn(esperado, salida)
 
+    def test_ordenamientos_piden_tamano_y_cada_dato(self):
+        casos = {
+            '19_ordenamiento_seleccion.c': ('datos[5] = ', 'Ordenado:  [-3, 0, 4, 4, 17, 29]'),
+            '20_ordenamiento_insercion.c': ('Tiene que ser entre 1 y 100', 'Entrada no valida',
+                                            'Ordenado:  [-2, 8, 10, 12, 15]'),
+            '21_quicksort.c': ('datos[6] = ', 'Ordenado:  [100, 71, 42, 33, 5, 5, -8]'),
+        }
+        for nombre, esperados in casos.items():
+            with self.subTest(nombre):
+                salida, codigo = ejecutar(leer_ejemplo(nombre), entrada_de_ejemplo(nombre))
+                self.assertEqual(codigo, 0)
+                for esperado in esperados:
+                    self.assertIn(esperado, salida)
+
+    def test_quicksort_ascendente(self):
+        salida, _ = ejecutar(leer_ejemplo('21_quicksort.c'), '4\n3\n-1\n9\n3\n1\n')
+        self.assertIn('Ordenado:  [-1, 3, 3, 9]', salida)
+
 
 class TestDetalle(unittest.TestCase):
     """El texto del detalle completo de un error (lo que se ve al pulsar «ver más»)."""

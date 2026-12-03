@@ -117,6 +117,9 @@ consola mientras el programa corre.
 | `16_adivina_el_numero.c` | Juego de adivinar un número | `scanf` en un `while (1)`, `else if`, `break` |
 | `17_fuera_de_rango.c` | — | El clásico `<=` en vez de `<`: la máquina virtual detecta el acceso fuera del arreglo |
 | `18_gatitos.c` | Dibuja una fila de gatitos con caracteres | Arreglos de `char` con `%c`, funciones `void`, barras invertidas en cadenas (`"\\"`) |
+| `19_ordenamiento_seleccion.c` | Pide cuántos números son y cada `datos[i]`; los ordena por selección mostrando cada pasada | Leer el tamaño del arreglo, llenar `datos[i]` con `scanf` en un `for`, validar la entrada |
+| `20_ordenamiento_insercion.c` | Igual, pero por inserción, mostrando dónde se acomoda cada número | `while` que recorre el arreglo hacia atrás moviendo elementos |
+| `21_quicksort.c` | Igual, con quicksort, de menor a mayor o de mayor a menor | Recursión que divide el arreglo alrededor de un pivote, pasar arreglos y rangos a funciones |
 | `calcheiran.c` | Calculadora con menú (suma, resta, multiplicación y división con 2 decimales) | Entrada por consola línea por línea, recuperarse de una entrada inválida descartando la línea con `scanf("%c")`, decimales con enteros (centésimas) |
 
 Por ejemplo, `08_piramide.c` produce:

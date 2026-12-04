@@ -10,6 +10,13 @@ Interfaz grafica:
 Modo consola (sin interfaz; genera los archivos en una carpeta):
     python compilador_c.py ejemplos/01_fibonacci.c -o salida
 
+Correr un programa en la terminal (scanf lee del teclado):
+    python compilador_c.py -r ejemplos/calcheiran.c
+
+Crear un .exe independiente (tambien con el boton "Crear .exe..." de la interfaz):
+    python exportar_exe.py ejemplos/calcheiran.c
+La primera vez necesita PyInstaller para construir el motor; usar el .exe no necesita nada.
+
 En la interfaz: mientras escribes solo compila (marca los errores); F5 ejecuta el programa en la
 consola, donde se escriben los datos que pide scanf (Enter los envia, Ctrl+Z termina la entrada).
 Shift+F5 o el boton "Detener" lo apagan. "Exportar fases..." guarda todos los archivos generados.

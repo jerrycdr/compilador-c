@@ -286,6 +286,9 @@ class App:
         self.boton_detener.state(['disabled'])
         ttk.Button(barra, text=texto_exportar, width=len(texto_exportar) + 1,
                    command=self.exportar).pack(side='left', padx=4)
+        texto_exe = 'Crear .exe…'
+        ttk.Button(barra, text=texto_exe, width=len(texto_exe) + 1,
+                   command=self.crear_exe).pack(side='left')
         ttk.Button(barra, text='A+', width=3, command=lambda: self.zoom(+1)).pack(side='right')
         ttk.Button(barra, text='A−', width=3, command=lambda: self.zoom(-1)).pack(side='right', padx=4)
         ttk.Label(barra, text='Letra:', style='BarraTenue.TLabel').pack(side='right')
@@ -581,6 +584,30 @@ class App:
             with open(os.path.join(carpeta, nombre), 'w', encoding='utf-8', newline='\n') as f:
                 f.write(texto)
         messagebox.showinfo('Exportar', f'Se guardaron {len(self.resultado.archivos)} archivos en:\n{carpeta}')
+
+    def crear_exe(self) -> None:
+        """Guarda el programa del editor como un .exe independiente y ofrece abrirlo."""
+        vm = self._preparar(interactiva=False)
+        if vm is None:
+            if self.resultado is not None:
+                messagebox.showerror('Crear .exe', 'El programa tiene errores: corrígelos antes de crear el .exe.')
+            return
+        base = os.path.splitext(os.path.basename(self.ruta))[0] if self.ruta else 'programa'
+        destino = filedialog.asksaveasfilename(title='Guardar el programa como .exe', initialfile=base + '.exe',
+                                               defaultextension='.exe', filetypes=[('Ejecutable', '*.exe')])
+        if not destino:
+            return
+        try:
+            import exportar_exe             # vive en la raíz del proyecto, junto a motor.py
+            exportar_exe.escribir_exe(vm.programa, destino)
+        except (ImportError, OSError, RuntimeError) as ex:
+            messagebox.showerror('Crear .exe', f'No se pudo crear el .exe:\n{ex}')
+            return
+        if messagebox.askyesno('Crear .exe', f'Se creó:\n{destino}\n\n¿Quieres ejecutarlo ahora?'):
+            try:
+                exportar_exe.abrir_en_consola(destino)
+            except OSError as ex:
+                messagebox.showerror('Crear .exe', f'No se pudo abrir:\n{ex}')
 
     def salir(self) -> None:
         if self._confirmar_descartar():

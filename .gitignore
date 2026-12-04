@@ -16,3 +16,7 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Exportador a .exe: motor construido y temporales de PyInstaller
+dist/
+build/

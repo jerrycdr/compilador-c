@@ -18,21 +18,23 @@ programa.c ─▶ tokens ─▶ árbol ─▶ símbolos ─▶ código intermedi
 
 1. [Cómo usarlo](#cómo-usarlo)
 2. [Qué parte de C entiende](#qué-parte-de-c-entiende)
-3. [Ejemplos incluidos](#ejemplos-incluidos)
-4. [La interfaz gráfica](#la-interfaz-gráfica)
-5. [El viaje de un programa: las 8 fases](#el-viaje-de-un-programa-las-8-fases)
-6. [Errores y avisos](#errores-y-avisos)
-7. [Cómo está organizado el código](#cómo-está-organizado-el-código)
-8. [Pruebas](#pruebas)
-9. [Cómo lo desarrollamos](#cómo-lo-desarrollamos)
-10. [Limitaciones](#limitaciones)
-11. [Para saber más](#para-saber-más)
+3. [Exportar un programa a `.exe`](#exportar-un-programa-a-exe)
+4. [Ejemplos incluidos](#ejemplos-incluidos)
+5. [La interfaz gráfica](#la-interfaz-gráfica)
+6. [El viaje de un programa: las 8 fases](#el-viaje-de-un-programa-las-8-fases)
+7. [Errores y avisos](#errores-y-avisos)
+8. [Cómo está organizado el código](#cómo-está-organizado-el-código)
+9. [Pruebas](#pruebas)
+10. [Cómo lo desarrollamos](#cómo-lo-desarrollamos)
+11. [Limitaciones](#limitaciones)
+12. [Para saber más](#para-saber-más)
 
 ---
 
 ## Cómo usarlo
 
-**Requisitos:** Python 3.8 o superior. Nada más. La interfaz gráfica usa
+**Requisitos:** Python 3.8 o superior. Nada más (solo exportar a `.exe` usa
+PyInstaller, ver más abajo). La interfaz gráfica usa
 `tkinter`, que ya viene con Python en Windows y macOS (en Linux:
 `sudo apt install python3-tk`).
 
@@ -43,6 +45,9 @@ python compilador_c.py ejemplos/01_fibonacci.c
 
 # Modo consola: compila, ejecuta y guarda los 9 archivos en la carpeta 'salida/'
 python compilador_c.py ejemplos/01_fibonacci.c -o salida
+
+# Correr un programa directo en la terminal (scanf lee del teclado)
+python compilador_c.py -r ejemplos/16_adivina_el_numero.c
 
 # Con datos para scanf: desde un archivo, o desde el teclado / una tubería con '-'
 python compilador_c.py ejemplos/13_ordenamiento_burbuja.c -o salida --entrada datos.txt
@@ -58,6 +63,36 @@ python -m compilador ejemplos/01_fibonacci.c -o salida
 En modo consola el programa termina con código `0` si todo fue bien, `1` si
 hubo errores de compilación o de ejecución, y `2` si no se pudo leer algún
 archivo.
+
+---
+
+## Exportar un programa a `.exe`
+
+Convierte un `.c` en un ejecutable de Windows que corre solo: **sin el
+compilador y sin Python**.
+
+```powershell
+python exportar_exe.py ejemplos\calcheiran.c                # crea calcheiran.exe
+python exportar_exe.py ejemplos\calcheiran.c -o ruta\calc.exe
+.\calcheiran.exe                                             # usarlo
+```
+
+En la interfaz es el botón **Crear .exe…**, que guarda el programa del editor y
+ofrece ejecutarlo en una consola nueva. Si el programa tiene errores no se crea
+nada.
+
+**Qué lleva dentro:** la máquina virtual (el *motor*, `motor.py`) y, pegados al
+final del archivo, los bytes del programa, sus cadenas y el número de globales.
+No es código nativo x86: se parece a cómo se distribuye un programa empaquetado
+junto con su intérprete.
+
+**PyInstaller** (`python -m pip install pyinstaller`) solo hace falta para
+construir el motor la primera vez; queda en `dist/king3-motor.exe` y después
+exportar es copiarlo y pegarle el programa. Si cambias la máquina virtual o
+`motor.py`, borra ese archivo para que se reconstruya.
+
+Limitaciones: pesa varios MB, el `.exe` no está firmado (Windows o el antivirus
+pueden advertirlo) y conserva el límite de 10 millones de instrucciones.
 
 ---
 
@@ -91,7 +126,7 @@ válidos 0 a 9)`.
 
 ## Ejemplos incluidos
 
-En la carpeta `ejemplos/` hay 19 programas, cada uno pensado para mostrar algo
+En la carpeta `ejemplos/` hay 22 programas, cada uno pensado para mostrar algo
 concreto. También aparecen en el menú **Ejemplos** de la interfaz. Los que leen
 datos traen al lado un archivo `.entrada` con datos de muestra para el modo
 consola (`--entrada`) y las pruebas; en la interfaz los datos se escriben en la
@@ -137,7 +172,7 @@ Por ejemplo, `08_piramide.c` produce:
 ## La interfaz gráfica
 
 ```
-┌─ Nuevo · Abrir · Guardar │ Ejemplos ▾ │ ▶ Ejecutar (F5) · ■ Detener (Shift+F5) · Exportar · A− A+ ─┐
+┌─ Nuevo · Abrir · Guardar │ Ejemplos ▾ │ ▶ Ejecutar (F5) · ■ Detener · Exportar · .exe · A− A+ ─────┐
 │ Código fuente                      │ ▶ Ejecución │ 1 Tokens │ 2 Árbol │ … │ 7 Binario │ Registro    │
 │  1 int main() {                    │  Consola                                                       │
 │  2   int x;                        │  ┌──────────────────────────────────────────────────────────┐  │
@@ -185,6 +220,8 @@ Por ejemplo, `08_piramide.c` produce:
   siguientes no se generan (aunque `errores.log` siempre está), y `salida.txt`
   aparece solo cuando el programa ya terminó. Son los mismos archivos que deja
   el modo consola.
+- **Crear .exe:** guarda el programa del editor como ejecutable independiente
+  (ver [Exportar un programa a `.exe`](#exportar-un-programa-a-exe)).
 - **Para exponer:** con **A− / A+**, **Ctrl + rueda del ratón** o **Ctrl + / Ctrl −**
   se cambia el tamaño de la letra (útil con un proyector).
 - **Comodidades del editor:** sangría automática al pulsar Enter (y un nivel más
@@ -678,6 +715,8 @@ NetBeans o Visual Studio:
 ```
 compilador-c/
 ├── compilador_c.py          punto de entrada (python compilador_c.py ...)
+├── exportar_exe.py          convierte un .c en un .exe independiente
+├── motor.py                 lo que va dentro de cada .exe exportado
 ├── compilador/
 │   ├── lexico.py            fase 1
 │   ├── sintactico.py        fase 2
@@ -721,11 +760,14 @@ for d in r.diagnosticos:            # cada error / aviso con su posición
 python -m unittest discover -s tests -v
 ```
 
-106 pruebas, sin dependencias externas (también funcionan con `pytest`):
+128 pruebas, sin dependencias externas (también funcionan con `pytest`). En
+Windows, define antes `$env:PYTHONIOENCODING="utf-8"` (PowerShell); sin eso
+falla una prueba de consola por la codificación de los acentos.
 
 | Grupo | Qué comprueba |
 |---|---|
-| Ejemplos | La salida exacta y los diagnósticos de los 19 programas de `ejemplos/`, con su entrada |
+| Ejemplos | La salida exacta y los diagnósticos de los programas de `ejemplos/`, con su entrada |
+| Exportar | Empaquetado del programa en el motor, datos dañados y que con errores no se cree el `.exe` |
 | Arreglos | Lectura y escritura, inicializadores, paso a funciones, `char`, índices fuera de rango, errores |
 | `scanf` | Lectura hasta el fin de la entrada, varios valores, literales, lecturas fallidas, errores |
 | `break` / `continue` | En `for` y `while`, bucles anidados y su efecto en el análisis de flujo |

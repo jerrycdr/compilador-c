@@ -686,6 +686,19 @@ class TestConsola(unittest.TestCase):
                                input='2 1', capture_output=True, text=True, encoding='utf-8')
             self.assertIn('2 números ordenados: 1 2', p.stdout)
 
+    def test_run_ejecuta_en_la_terminal(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, 'doble.c')
+            with open(src, 'w', encoding='utf-8') as f:
+                f.write('int main(){int x; printf("n: "); scanf("%d",&x); printf("%d\\n",x*2); return 0;}')
+            p = subprocess.run([sys.executable, os.path.join(RAIZ, 'compilador_c.py'), '-r', src],
+                               input='21\n', capture_output=True, text=True, encoding='utf-8',
+                               env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn('n: 42', p.stdout)
+            self.assertIn('terminado con código 0', p.stdout)
+            self.assertEqual(os.listdir(d), ['doble.c'])
+
     def test_archivo_inexistente(self):
         with tempfile.TemporaryDirectory() as d:
             p = self.correr(os.path.join(d, 'no_existe.c'), '-o', d)
